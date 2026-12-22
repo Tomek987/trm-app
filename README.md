@@ -12,9 +12,9 @@ Umsatz, Provision und Bestand als Offline-Web-App. Alle Daten bleiben auf dem Ge
 - Sätze in der App änderbar, alte Einträge behalten ihren Satz
 - Provisionsziele für Monat und Jahr, Vergleich zum Vorzeitraum
 - Verlauf der zwölf Monate als Diagramm und Tabelle
-- Backup als JSON-Datei
+- Backup als JSON-Datei, Export als Excel-Datei
 
-Später: Stornoreserve, Staffeln, Bestandsprovision, Excel-Export
+Später: Stornoreserve, Staffeln, Bestandsprovision
 
 ## Für Entwickler
 ```

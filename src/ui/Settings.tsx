@@ -1,10 +1,46 @@
 import { useEffect, useRef, useState } from 'react';
 import { allesLoeschen, db, exportBackup, getMeta, importBackup, neuBerechnen, pruefeBackup, setMeta, setZiel } from '../data/db';
 import { betragText, datumText, euro, heute, parseBetrag, parseSatz, zahl } from '../domain/format';
+import { excelDatei } from '../domain/excel';
 import { BASIS_INFO, hatArten, SACH_ARTEN, STEUER_STANDARD, steuerFuer } from '../domain/provision';
 import type { Ziele } from '../domain/ziele';
 import type { Basis, Eintrag, Sparte } from '../domain/types';
 import { NeuerPin, PinAbfrage } from './Lock';
+
+/** Öffnet das Teilen-Menü oder lädt die Datei herunter. Liefert false, wenn abgebrochen wurde. */
+async function dateiAusgeben(file: File): Promise<boolean> {
+  try {
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return true; }
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') return false;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  return true;
+}
+
+function Export({ sparten, eintraege }: { sparten: Sparte[]; eintraege: Eintrag[] }) {
+  const jahre = [...new Set(eintraege.map((e) => e.datum.slice(0, 4)))].sort().reverse();
+  const [wahl, setWahl] = useState('');
+  const [msg, setMsg] = useState('');
+  const jahr = jahre.includes(wahl) ? wahl : '';
+  const liste = eintraege.filter((e) => !jahr || e.datum.startsWith(jahr));
+  return (
+    <section className="karte">
+      <h3>Excel-Export</h3>
+      <p className="mini">Eine Zeile pro Vertrag, auch Altverträge und stornierte. In Excel kannst du danach filtern.</p>
+      <label className="feld"><span>Zeitraum</span><div><select value={jahr} onChange={(e) => { setWahl(e.target.value); setMsg(''); }}><option value="">Alle Jahre</option>{jahre.map((j) => <option key={j}>{j}</option>)}</select></div></label>
+      <button type="button" className="rahmen" disabled={liste.length === 0} onClick={async () => {
+        const file = new File([excelDatei(liste, sparten) as Uint8Array<ArrayBuffer>], `trm-vertraege-${jahr || 'alle'}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        if (await dateiAusgeben(file)) setMsg(`${liste.length} ${liste.length === 1 ? 'Vertrag' : 'Verträge'} exportiert. Die Datei ist nicht mit deinem Code geschützt.`);
+      }}>{liste.length ? 'Excel-Datei erstellen' : 'Noch keine Verträge'}</button>
+      {msg && <p className="hinweis" role="status">{msg}</p>}
+    </section>
+  );
+}
 
 function ZielFeld({ art, name, wert, platzhalter }: { art: keyof Ziele; name: string; wert?: number; platzhalter: string }) {
   const [text, setText] = useState(wert === undefined ? '' : betragText(wert));
@@ -71,19 +107,7 @@ export function Settings({ sparten, eintraege, ziele }: { ziele: Ziele; sparten:
   async function sichern() {
     const name = `trm-backup-${heute()}.json`;
     const file = new File([JSON.stringify(await exportBackup(), null, 1)], name, { type: 'application/json' });
-    let geteilt = false;
-    try {
-      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); geteilt = true; }
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') return;
-    }
-    if (!geteilt) {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(file);
-      a.download = name;
-      a.click();
-      window.setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
-    }
+    if (!(await dateiAusgeben(file))) return;
     await setMeta('letztesBackup', heute());
     setLetztes(heute());
     setMsg('Backup erstellt. Bewahre die Datei sicher auf, sie ist nicht mit deinem Code geschützt.');
@@ -134,6 +158,8 @@ export function Settings({ sparten, eintraege, ziele }: { ziele: Ziele; sparten:
         <input ref={datei} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void laden(f); }} />
         {msg && <p className="hinweis" role="status">{msg}</p>}
       </section>
+
+      <Export sparten={sparten} eintraege={eintraege} />
 
       <section className="karte">
         <h3>Zugangscode</h3>

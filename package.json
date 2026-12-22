@@ -1,6 +1,6 @@
 {
   "name": "trm-app",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "TRM – Umsatz und Provision als Offline-Web-App",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,7 @@
     "@fontsource/inter": "^5.3.2",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^1.1.7",
+    "fflate": "^0.8.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

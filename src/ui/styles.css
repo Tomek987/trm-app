@@ -163,3 +163,4 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-nu
 th, td { text-align: left; padding: 7px 0; border-top: 1px solid var(--line); }
 th:last-child, td:last-child { text-align: right; }
 .euro { padding-right: 14px; color: var(--muted); }
+.rahmen:disabled { opacity: .5; }
