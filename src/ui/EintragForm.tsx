@@ -2,8 +2,10 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { db, eintragAnlegen, naechsteKundennummer, setMeta, type Entwurf } from '../data/db';
 import { betragText, euro, heute, kundeText, parseBetrag, parseKunde, zahl } from '../domain/format';
+import { satzFuer, sondersatzFuer, type Sondersatz } from '../domain/gesellschaften';
 import { BASIS_INFO, hatArten, nettoAus, provisionFuer, SACH_ARTEN, steuerFuer } from '../domain/provision';
 import { ARTEN, STATUS, type Eintrag, type Sparte } from '../domain/types';
+import { GesellschaftFeld } from './GesellschaftFeld';
 
 const leer = (sparteId: string): Entwurf => ({ datum: heute(), sparteId, betrag: '', status: 'policiert', altbestand: false, gesellschaft: '', kunde: null, notiz: '' });
 
@@ -13,7 +15,7 @@ function ausEintrag(e: Eintrag): Entwurf {
 }
 
 /** Neuer Eintrag: jede Eingabe landet sofort im Entwurf. Vorhandener Eintrag: gültige Änderungen werden sofort gespeichert. */
-export function EintragForm({ eintrag, entwurf, sparten, eintraege, onClose }: { eintrag?: Eintrag; entwurf?: Entwurf; sparten: Sparte[]; eintraege: Eintrag[]; onClose: () => void }) {
+export function EintragForm({ eintrag, entwurf, sparten, eintraege, sonder, onClose }: { eintrag?: Eintrag; entwurf?: Entwurf; sparten: Sparte[]; eintraege: Eintrag[]; sonder: Sondersatz[]; onClose: () => void }) {
   const [f, setF] = useState<Entwurf>(() => {
     if (eintrag) return ausEintrag(eintrag);
     return entwurf && sparten.some((s) => s.id === entwurf.sparteId) ? entwurf : leer(sparten[0].id);
@@ -28,15 +30,21 @@ export function EintragForm({ eintrag, entwurf, sparten, eintraege, onClose }: {
     return () => { document.body.style.overflow = alt; };
   }, []);
 
-  /** Der damalige Satz bleibt, solange die Sparte gleich bleibt, die damalige Steuer nur bei gleicher Art. */
+  /**
+   * Der damalige Satz bleibt, solange die Sparte gleich bleibt und kein Wechsel der Gesellschaft einen Sondersatz betrifft.
+   * Die damalige Steuer bleibt nur bei gleicher Art.
+   */
   function konditionen(x: Entwurf) {
     const s = sparten.find((y) => y.id === x.sparteId)!;
     const alt = eintrag?.sparteId === x.sparteId ? eintrag : undefined;
     const gleicheArt = alt && (alt.art ?? 'sonstiges') === (x.art ?? 'sonstiges');
-    return { satz: (alt ?? s).satz, basis: (alt ?? s).basis, steuer: gleicheArt ? alt.steuer : steuerFuer(s, x.art) };
+    const betrifftSonder = alt && alt.gesellschaft !== x.gesellschaft
+      && (sondersatzFuer(sonder, s.id, x.gesellschaft) !== undefined || sondersatzFuer(sonder, s.id, alt.gesellschaft) !== undefined);
+    return { satz: alt && !betrifftSonder ? alt.satz : satzFuer(s, x.gesellschaft, sonder), basis: (alt ?? s).basis, steuer: gleicheArt ? alt.steuer : steuerFuer(s, x.art) };
   }
   const { satz, basis, steuer } = konditionen(f);
   const info = BASIS_INFO[basis];
+  const istSonder = sondersatzFuer(sonder, f.sparteId, f.gesellschaft) === satz;
   const brutto = parseBetrag(f.betrag);
   const cent = brutto === undefined ? undefined : nettoAus(brutto, steuer);
   const provision = cent === undefined ? undefined : provisionFuer({ betrag: cent, satz, basis, altbestand: f.altbestand });
@@ -113,12 +121,14 @@ export function EintragForm({ eintrag, entwurf, sparten, eintraege, onClose }: {
           </div>
         )}
 
+        <GesellschaftFeld wert={f.gesellschaft} benutzt={eintraege.map((e) => e.gesellschaft)} onChange={(gesellschaft) => aendern({ gesellschaft })} />
+
         <label className="feld gross"><span>{info.betrag}</span>
           <div><input inputMode="decimal" autoComplete="off" placeholder="0,00" value={f.betrag} onChange={(e) => aendern({ betrag: e.target.value })} /><b>€</b></div>
         </label>
         {basis === 'netto' && <p className="netto">Netto <b>{cent === undefined ? '–' : euro(cent)}</b> <small>ohne {zahl(steuer)} % Versicherungsteuer</small></p>}
         <div className="ergebnis">
-          <span>Provision<small>{f.altbestand ? 'Altvertrag, keine neue Provision' : `${zahl(satz)} ${info.kurz}`}</small></span>
+          <span>Provision<small>{f.altbestand ? 'Altvertrag, keine neue Provision' : `${zahl(satz)} ${info.kurz}${istSonder ? ' · Sondersatz' : ''}`}</small></span>
           <strong>{provision === undefined ? '–' : euro(provision)}</strong>
         </div>
 
@@ -129,7 +139,6 @@ export function EintragForm({ eintrag, entwurf, sparten, eintraege, onClose }: {
           </div></label>
         </div>
         <label className="haken"><input type="checkbox" checked={f.altbestand} onChange={(e) => aendern({ altbestand: e.target.checked })} /><span>Altvertrag<small>Zählt nur zum Bestand, nicht zu Umsatz und Provision</small></span></label>
-        <label className="feld"><span>Gesellschaft</span><div><input value={f.gesellschaft} onChange={(e) => aendern({ gesellschaft: e.target.value })} /></div></label>
         <label className="feld"><span>Notiz</span><div><input value={f.notiz} onChange={(e) => aendern({ notiz: e.target.value })} /></div></label>
 
         {fehler && <p className="fehler" role="alert">{fehler}</p>}

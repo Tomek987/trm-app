@@ -164,3 +164,12 @@ th, td { text-align: left; padding: 7px 0; border-top: 1px solid var(--line); }
 th:last-child, td:last-child { text-align: right; }
 .euro { padding-right: 14px; color: var(--muted); }
 .rahmen:disabled { opacity: .5; }
+.gesellschaft { margin-bottom: 12px; }
+.gesellschaft .feld { margin-bottom: 0; }
+.vorschlaege { margin-top: 4px; border: 1px solid var(--gold); border-radius: 10px; background: var(--card); max-height: 228px; overflow-y: auto; overscroll-behavior: contain; }
+.vorschlaege button { display: block; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; }
+.vorschlaege button:first-child { border-top: 0; }
+.vorschlaege button:active { background: var(--bg); }
+.satz-reihe > span { align-self: center; min-width: 0; overflow-wrap: anywhere; }
+.satz-reihe > span small { display: block; }
+.sonder { border-top: 1px solid var(--line); padding-top: 14px; }

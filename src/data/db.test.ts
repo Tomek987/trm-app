@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Eintrag } from '../domain/types';
-import { allesLoeschen, db, eintragAnlegen, exportBackup, getMeta, importBackup, neuBerechnen, pruefeBackup, setMeta, setZiel } from './db';
+import { allesLoeschen, db, eintragAnlegen, exportBackup, getMeta, importBackup, neuBerechnen, pruefeBackup, setMeta, setSondersatz, setZiel, sparteLoeschen } from './db';
 import { hatPin, pruefePin, setzePin, wartezeit } from './pin';
 
 const kfz: Eintrag = { datum: '2026-12-01', sparteId: 'kfz', brutto: 60000, steuer: 0, betrag: 60000, satz: 7, basis: 'netto', provision: 4200, status: 'policiert', altbestand: false, gesellschaft: 'X', kunde: 1, notiz: '' };
@@ -51,6 +51,23 @@ describe('Datenbank', () => {
     await importBackup(pruefeBackup(b));
     expect(await getMeta('ziele')).toEqual({ monat: 500000, jahr: 7000000 });
     expect(() => pruefeBackup({ ...b, ziele: { monat: 'x' } })).toThrow('beschädigt');
+  });
+
+  it('Sondersätze: ersetzen, neu berechnen, Backup, löschen', async () => {
+    await setSondersatz({ gesellschaft: 'X', sparteId: 'kfz', satz: 9 });
+    await setSondersatz({ gesellschaft: 'x ', sparteId: 'kfz', satz: 10 });
+    expect(await getMeta('sondersaetze')).toEqual([{ gesellschaft: 'X', sparteId: 'kfz', satz: 10 }]);
+    await eintragAnlegen(kfz);
+    await eintragAnlegen({ ...kfz, gesellschaft: 'Y' });
+    await neuBerechnen('kfz');
+    expect((await db.eintraege.toArray()).map((e) => e.satz)).toEqual([10, 7]);
+    const b = JSON.parse(JSON.stringify(await exportBackup()));
+    await sparteLoeschen('kfz');
+    expect(await getMeta('sondersaetze')).toEqual([]);
+    await importBackup(pruefeBackup(b));
+    expect(await getMeta('sondersaetze')).toHaveLength(1);
+    await setSondersatz({ gesellschaft: 'X', sparteId: 'kfz' });
+    expect(await getMeta('sondersaetze')).toEqual([]);
   });
 
   it('Backup hin und zurück, ohne Code', async () => {

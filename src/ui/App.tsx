@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
-import { db, getMeta, type Entwurf } from '../data/db';
+import { db, getMeta, getSondersaetze, type Entwurf } from '../data/db';
 import { datumText, euro, heute, kundeText, parseKunde, verschiebe, zeitraumText } from '../domain/format';
 import { bestand, nachSparte, neugeschaeft, SACH_ARTEN, summiere, type Summe } from '../domain/provision';
 import type { Eintrag, Sparte } from '../domain/types';
@@ -152,19 +152,20 @@ export function App() {
   const eintraege = useLiveQuery(() => db.eintraege.toArray(), []);
   const entwurf = useLiveQuery(() => getMeta<Entwurf>('entwurf').then((e) => e ?? null), []);
   const ziele = useLiveQuery(() => getMeta<Ziele>('ziele').then((z) => z ?? {}), []);
+  const sonder = useLiveQuery(getSondersaetze, []);
   const [tab, setTab] = useState<Tab>('uebersicht');
   const [zeitraum, setZeitraum] = useState(heute().slice(0, 7));
   const [form, setForm] = useState<'neu' | Eintrag>();
   useEffect(() => { window.scrollTo(0, 0); }, [tab]);
 
-  if (!sparten || !eintraege || !ziele || entwurf === undefined) return null;
+  if (!sparten || !eintraege || !ziele || !sonder || entwurf === undefined) return null;
   return (
     <>
       <main>
         {tab === 'uebersicht' && <Uebersicht {...{ eintraege, sparten, zeitraum, setZeitraum, ziele }} onZiel={() => setTab('mehr')} />}
         {tab === 'eintraege' && <Liste eintraege={eintraege} sparten={sparten} onOpen={setForm} />}
         {tab === 'bestand' && <Bestand eintraege={eintraege} sparten={sparten} />}
-        {tab === 'mehr' && <Settings sparten={sparten} eintraege={eintraege} ziele={ziele} />}
+        {tab === 'mehr' && <Settings sparten={sparten} eintraege={eintraege} ziele={ziele} sonder={sonder} />}
       </main>
       {tab !== 'mehr' && sparten.length > 0 && (
         <button type="button" className={`plus${entwurf ? ' weiter' : ''}`} aria-label={entwurf ? 'Entwurf fortsetzen' : 'Neuer Eintrag'} onClick={() => setForm('neu')}>{entwurf ? 'Entwurf fortsetzen' : '+'}</button>
@@ -176,7 +177,7 @@ export function App() {
           </button>
         ))}
       </nav>
-      {form && <EintragForm eintrag={form === 'neu' ? undefined : form} entwurf={entwurf ?? undefined} sparten={sparten} eintraege={eintraege} onClose={() => setForm(undefined)} />}
+      {form && <EintragForm eintrag={form === 'neu' ? undefined : form} entwurf={entwurf ?? undefined} sparten={sparten} eintraege={eintraege} sonder={sonder} onClose={() => setForm(undefined)} />}
     </>
   );
 }

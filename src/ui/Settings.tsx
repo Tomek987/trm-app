@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { allesLoeschen, db, exportBackup, getMeta, importBackup, neuBerechnen, pruefeBackup, setMeta, setZiel } from '../data/db';
+import { allesLoeschen, db, exportBackup, getMeta, importBackup, neuBerechnen, pruefeBackup, setMeta, setZiel, sparteLoeschen } from '../data/db';
 import { betragText, datumText, euro, heute, parseBetrag, parseSatz, zahl } from '../domain/format';
 import { excelDatei } from '../domain/excel';
+import { satzFuer, type Sondersatz } from '../domain/gesellschaften';
 import { BASIS_INFO, hatArten, SACH_ARTEN, STEUER_STANDARD, steuerFuer } from '../domain/provision';
 import type { Ziele } from '../domain/ziele';
 import type { Basis, Eintrag, Sparte } from '../domain/types';
+import { Sondersaetze } from './Sondersaetze';
 import { NeuerPin, PinAbfrage } from './Lock';
 
 /** Öffnet das Teilen-Menü oder lädt die Datei herunter. Liefert false, wenn abgebrochen wurde. */
@@ -58,12 +60,12 @@ function ZielFeld({ art, name, wert, platzhalter }: { art: keyof Ziele; name: st
   );
 }
 
-function SparteZeile({ s, eintraege }: { s: Sparte; eintraege: Eintrag[] }) {
+function SparteZeile({ s, eintraege, sonder }: { sonder: Sondersatz[]; s: Sparte; eintraege: Eintrag[] }) {
   const [text, setText] = useState(zahl(s.satz).replace(/\./g, ''));
   const [steuer, setSteuer] = useState(zahl(s.steuer));
   const [name, setName] = useState(s.name);
   const eigene = eintraege.filter((e) => e.sparteId === s.id);
-  const alte = eigene.filter((e) => e.satz !== s.satz || e.steuer !== steuerFuer(s, e.art)).length;
+  const alte = eigene.filter((e) => e.satz !== satzFuer(s, e.gesellschaft, sonder) || e.steuer !== steuerFuer(s, e.art)).length;
   return (
     <div className="satz">
       <div className="satz-reihe">
@@ -76,7 +78,7 @@ function SparteZeile({ s, eintraege }: { s: Sparte; eintraege: Eintrag[] }) {
       </div>
       <div className="satz-info">
         <small>{BASIS_INFO[s.basis].kurz}</small>
-        {eigene.length === 0 && <button type="button" className="link rot klein" onClick={() => { if (confirm(`Sparte „${s.name}“ löschen?`)) void db.sparten.delete(s.id); }}>Löschen</button>}
+        {eigene.length === 0 && <button type="button" className="link rot klein" onClick={() => { if (confirm(`Sparte „${s.name}“ löschen?`)) void sparteLoeschen(s.id); }}>Löschen</button>}
       </div>
       {s.basis === 'netto' && (
         <label className="satz-reihe steuer"><small>Versicherungsteuer in %{hatArten(s.id) && <><br />Haftpflicht / Sonstiges</>}</small>
@@ -94,7 +96,7 @@ function SparteZeile({ s, eintraege }: { s: Sparte; eintraege: Eintrag[] }) {
   );
 }
 
-export function Settings({ sparten, eintraege, ziele }: { ziele: Ziele; sparten: Sparte[]; eintraege: Eintrag[] }) {
+export function Settings({ sparten, eintraege, ziele, sonder }: { ziele: Ziele; sonder: Sondersatz[]; sparten: Sparte[]; eintraege: Eintrag[] }) {
   const [stand, setStand] = useState(0);
   const [msg, setMsg] = useState('');
   const [letztes, setLetztes] = useState<string>();
@@ -118,7 +120,7 @@ export function Settings({ sparten, eintraege, ziele }: { ziele: Ziele; sparten:
       const b = pruefeBackup(JSON.parse(await f.text()));
       if (!confirm(`Backup vom ${datumText(b.exportedAt.slice(0, 10))} mit ${b.eintraege.length} Einträgen laden? Alle jetzigen Einträge werden ersetzt.`)) return;
       await importBackup(b);
-      if (b.ziele) window.setTimeout(() => setStand((n) => n + 1), 300);
+      if (b.ziele || b.sondersaetze) window.setTimeout(() => setStand((n) => n + 1), 300);
       setMsg('Backup geladen.');
     } catch (e) {
       setMsg(e instanceof SyntaxError ? 'Das ist keine TRM-Sicherung.' : (e as Error).message);
@@ -137,7 +139,7 @@ export function Settings({ sparten, eintraege, ziele }: { ziele: Ziele; sparten:
       <section className="karte">
         <h3>Provisionssätze</h3>
         <p className="mini">Muster-Sätze zum Anpassen. Änderungen werden sofort gespeichert und gelten für neue Einträge.</p>
-        {sparten.map((s) => <SparteZeile key={s.id} s={s} eintraege={eintraege} />)}
+        {sparten.map((s) => <SparteZeile key={s.id} sonder={sonder} s={s} eintraege={eintraege} />)}
         <form className="neu" onSubmit={async (e) => {
           e.preventDefault();
           if (!neuName.trim()) return;
@@ -149,6 +151,8 @@ export function Settings({ sparten, eintraege, ziele }: { ziele: Ziele; sparten:
           <button type="submit" className="rahmen">Hinzufügen</button>
         </form>
       </section>
+
+      <Sondersaetze sparten={sparten} liste={sonder} benutzt={eintraege.map((e) => e.gesellschaft)} />
 
       <section className="karte">
         <h3>Backup</h3>

@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { normal, satzFuer, type Sondersatz } from '../domain/gesellschaften';
 import type { Ziele } from '../domain/ziele';
 import { ergaenzeEintrag, ergaenzeSparte, MUSTER_SPARTEN, nettoAus, provisionFuer, steuerFuer } from '../domain/provision';
 import { ARTEN, STATUS, type Art, type Eintrag, type Sparte, type Status } from '../domain/types';
@@ -66,6 +67,29 @@ export async function setZiel(art: keyof Ziele, cent: number | undefined): Promi
   });
 }
 
+export async function getSondersaetze(): Promise<Sondersatz[]> {
+  return (await getMeta<Sondersatz[]>('sondersaetze')) ?? [];
+}
+
+/** Legt einen Sondersatz an oder ersetzt ihn; ohne Satz wird er gelöscht. */
+export async function setSondersatz(x: Omit<Sondersatz, 'satz'> & { satz?: number }): Promise<void> {
+  await db.transaction('rw', db.meta, async () => {
+    const liste = await getSondersaetze();
+    const i = liste.findIndex((y) => y.sparteId === x.sparteId && normal(y.gesellschaft) === normal(x.gesellschaft));
+    if (x.satz === undefined) { if (i >= 0) liste.splice(i, 1); }
+    else if (i >= 0) liste[i] = { ...liste[i], satz: x.satz };
+    else liste.push({ gesellschaft: x.gesellschaft, sparteId: x.sparteId, satz: x.satz });
+    await setMeta('sondersaetze', liste);
+  });
+}
+
+export async function sparteLoeschen(id: string): Promise<void> {
+  await db.transaction('rw', db.sparten, db.meta, async () => {
+    await db.sparten.delete(id);
+    await setMeta('sondersaetze', (await getSondersaetze()).filter((x) => x.sparteId !== id));
+  });
+}
+
 /** Nächste freie Kundennummer. Nummern gelöschter Einträge werden nicht neu vergeben. */
 export async function naechsteKundennummer(): Promise<number> {
   let max = (await getMeta<number>('letzteKundennummer')) ?? 0;
@@ -86,11 +110,12 @@ export async function eintragAnlegen(e: Omit<Eintrag, 'kunde'> & { kunde?: numbe
 
 /** Rechnet alle Einträge einer Sparte aus dem Bruttobetrag mit aktuellem Satz und aktueller Steuer neu. */
 export async function neuBerechnen(sparteId: string): Promise<number> {
-  return db.transaction('rw', db.sparten, db.eintraege, async () => {
+  return db.transaction('rw', db.sparten, db.eintraege, db.meta, async () => {
     const sp = await db.sparten.get(sparteId);
     if (!sp) return 0;
+    const sonder = await getSondersaetze();
     return db.eintraege.where('sparteId').equals(sparteId).modify((e) => {
-      e.satz = sp.satz;
+      e.satz = satzFuer(sp, e.gesellschaft, sonder);
       e.basis = sp.basis;
       e.steuer = steuerFuer(sp, e.art);
       e.betrag = nettoAus(e.brutto, e.steuer);
@@ -108,6 +133,7 @@ export interface Backup {
   entwurf?: Entwurf;
   letzteKundennummer: number;
   ziele?: Ziele;
+  sondersaetze?: Sondersatz[];
 }
 
 /** Der Zugangscode ist absichtlich nicht im Backup. */
@@ -121,6 +147,7 @@ export async function exportBackup(): Promise<Backup> {
     entwurf: await getMeta<Entwurf>('entwurf'),
     letzteKundennummer: (await naechsteKundennummer()) - 1,
     ziele: await getMeta<Ziele>('ziele'),
+    sondersaetze: await getSondersaetze(),
   }));
 }
 
@@ -134,7 +161,9 @@ export function pruefeBackup(x: unknown): Backup {
   const num = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
   const ids = new Set(b.sparten.map((s) => s.id));
   const ziele = b.ziele ?? {};
+  const sonder = b.sondersaetze ?? [];
   const ok =
+    Array.isArray(sonder) && sonder.every((x) => typeof x.gesellschaft === 'string' && ids.has(x.sparteId) && num(x.satz)) &&
     typeof ziele === 'object' && [ziele.monat, ziele.jahr].every((n) => n === undefined || num(n)) &&
     Number.isInteger(b.letzteKundennummer) && b.letzteKundennummer >= 0 &&
     b.sparten.every((s) => typeof s.id === 'string' && typeof s.name === 'string' && basis.includes(s.basis) && num(s.satz) && num(s.steuer) && num(s.sort)) &&
@@ -152,6 +181,7 @@ export async function importBackup(b: Backup): Promise<void> {
     await db.sparten.bulkAdd(b.sparten);
     await db.eintraege.bulkAdd(b.eintraege);
     await setMeta('letzteKundennummer', b.letzteKundennummer);
+    if (b.sondersaetze) await setMeta('sondersaetze', b.sondersaetze);
     if (b.ziele) await setMeta('ziele', b.ziele);
     if (b.entwurf) await setMeta('entwurf', b.entwurf);
   });
