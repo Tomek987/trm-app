@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
-import { ergaenzeEintrag, ergaenzeSparte, MUSTER_SPARTEN, nettoAus, provisionFuer } from '../domain/provision';
-import { STATUS, type Eintrag, type Sparte, type Status } from '../domain/types';
+import { ergaenzeEintrag, ergaenzeSparte, MUSTER_SPARTEN, nettoAus, provisionFuer, steuerFuer } from '../domain/provision';
+import { ARTEN, STATUS, type Art, type Eintrag, type Sparte, type Status } from '../domain/types';
 
 export interface Meta { key: string; value: unknown }
 
@@ -8,6 +8,7 @@ export interface Meta { key: string; value: unknown }
 export interface Entwurf {
   datum: string;
   sparteId: string;
+  art?: Art;
   betrag: string;
   status: Status;
   altbestand: boolean;
@@ -80,8 +81,8 @@ export async function neuBerechnen(sparteId: string): Promise<number> {
     return db.eintraege.where('sparteId').equals(sparteId).modify((e) => {
       e.satz = sp.satz;
       e.basis = sp.basis;
-      e.steuer = sp.steuer;
-      e.betrag = nettoAus(e.brutto, sp.steuer);
+      e.steuer = steuerFuer(sp, e.art);
+      e.betrag = nettoAus(e.brutto, e.steuer);
       e.provision = provisionFuer(e);
     });
   });
@@ -124,7 +125,7 @@ export function pruefeBackup(x: unknown): Backup {
     b.sparten.every((s) => typeof s.id === 'string' && typeof s.name === 'string' && basis.includes(s.basis) && num(s.satz) && num(s.steuer) && num(s.sort)) &&
     b.eintraege.every((e) =>
       num(e.id) && Number.isInteger(e.kunde) && e.kunde > 0 && /^\d{4}-\d{2}-\d{2}$/.test(e.datum) && ids.has(e.sparteId) && num(e.betrag) && num(e.brutto) && num(e.steuer) && num(e.satz) && num(e.provision) &&
-      basis.includes(e.basis) && STATUS.includes(e.status) && typeof e.altbestand === 'boolean' &&
+      basis.includes(e.basis) && STATUS.includes(e.status) && (e.art === undefined || ARTEN.includes(e.art)) && typeof e.altbestand === 'boolean' &&
       [e.gesellschaft, e.notiz].every((t) => typeof t === 'string'));
   if (!ok) throw new Error('Die Sicherung ist beschädigt. Es wurde nichts geändert.');
   return b;

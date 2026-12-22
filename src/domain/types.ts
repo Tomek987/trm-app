@@ -4,6 +4,10 @@ export type Basis = 'netto' | 'monatsbeitrag' | 'bewertungssumme';
 export const STATUS = ['beantragt', 'policiert', 'ausgezahlt', 'storniert'] as const;
 export type Status = (typeof STATUS)[number];
 
+export const ARTEN = ['sonstiges', 'hausrat', 'wohngebaeude', 'feuer'] as const;
+/** Art des Sachvertrags, bestimmt die Versicherungsteuer. */
+export type Art = (typeof ARTEN)[number];
+
 export interface Sparte {
   id: string;
   name: string;
@@ -20,6 +24,8 @@ export interface Eintrag {
   /** JJJJ-MM-TT */
   datum: string;
   sparteId: string;
+  /** Nur bei Sach; fehlt bei älteren Einträgen und gilt dann als sonstiges */
+  art?: Art;
   /** Eingegebener Betrag in Cent: Jahresbeitrag brutto, Monatsbeitrag oder Bewertungssumme */
   brutto: number;
   /** Versicherungsteuer in Prozent zum Zeitpunkt des Eintrags */

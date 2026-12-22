@@ -7,6 +7,7 @@ Umsatz, Provision und Bestand als Offline-Web-App. Alle Daten bleiben auf dem Ge
 - Einträge mit automatischer Provision, Entwurf wird bei jeder Eingabe gespeichert
 - Kundennummern statt Namen, fortlaufend ab 0001
 - Eingabe brutto, Versicherungsteuer je Sparte wird herausgerechnet
+- Bei Sach: Art wählen (Hausrat, Wohngebäude, Feuer) für die passende Steuer
 - Übersicht pro Monat und Jahr, Bestand gesamt und je Sparte
 - Sätze in der App änderbar, alte Einträge behalten ihren Satz
 - Backup als JSON-Datei

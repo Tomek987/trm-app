@@ -1,4 +1,4 @@
-import type { Basis, Eintrag, Sparte } from './types';
+import type { Art, Basis, Eintrag, Sparte } from './types';
 
 export const BASIS_INFO: Record<Basis, { betrag: string; einheit: string; kurz: string }> = {
   netto: { betrag: 'Jahresbeitrag brutto', einheit: '%', kurz: '% vom Netto' },
@@ -8,6 +8,24 @@ export const BASIS_INFO: Record<Basis, { betrag: string; einheit: string; kurz: 
 
 /** Regelsatz der Versicherungsteuer. Leben und Kranken sind steuerfrei. */
 export const STEUER_STANDARD = 19;
+
+/**
+ * Sachverträge mit Feueranteil haben eine kleinere Bemessungsgrundlage (§ 5 VersStG):
+ * Hausrat 19 % auf 85 %, Wohngebäude 19 % auf 86 %, Feuer 22 % auf 60 % des Nettobeitrags.
+ * Ohne eigenen Wert gilt die Steuer der Sparte.
+ */
+export const SACH_ARTEN: Record<Art, { name: string; steuer?: number }> = {
+  sonstiges: { name: 'Haftpflicht / Sonstiges' },
+  hausrat: { name: 'Hausrat', steuer: 16.15 },
+  wohngebaeude: { name: 'Wohngebäude', steuer: 16.34 },
+  feuer: { name: 'Feuer', steuer: 13.2 },
+};
+
+export const hatArten = (sparteId: string): boolean => sparteId === 'sach';
+
+export function steuerFuer(s: Sparte, art: Art = 'sonstiges'): number {
+  return (hatArten(s.id) ? SACH_ARTEN[art].steuer : undefined) ?? s.steuer;
+}
 
 /** Muster-Sätze, in der App änderbar. */
 export const MUSTER_SPARTEN: Sparte[] = [

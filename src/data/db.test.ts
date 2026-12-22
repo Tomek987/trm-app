@@ -35,6 +35,14 @@ describe('Datenbank', () => {
     expect(await eintragAnlegen(neu)).toBe(3);
   });
 
+  it('berücksichtigt beim Neuberechnen und im Backup die Art des Sachvertrags', async () => {
+    await eintragAnlegen({ ...kfz, sparteId: 'sach', art: 'wohngebaeude', brutto: 50000, betrag: 50000, satz: 25 });
+    await neuBerechnen('sach');
+    const b = pruefeBackup(JSON.parse(JSON.stringify(await exportBackup())));
+    expect(b.eintraege[0]).toMatchObject({ art: 'wohngebaeude', steuer: 16.34, provision: 10744 });
+    expect(() => pruefeBackup({ ...b, eintraege: [{ ...b.eintraege[0], art: 'x' }] })).toThrow('beschädigt');
+  });
+
   it('Backup hin und zurück, ohne Code', async () => {
     await setzePin('1234');
     await eintragAnlegen(kfz);

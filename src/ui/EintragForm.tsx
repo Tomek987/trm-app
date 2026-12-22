@@ -2,14 +2,14 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { db, eintragAnlegen, naechsteKundennummer, setMeta, type Entwurf } from '../data/db';
 import { betragText, euro, heute, kundeText, parseBetrag, parseKunde, zahl } from '../domain/format';
-import { BASIS_INFO, nettoAus, provisionFuer } from '../domain/provision';
-import { STATUS, type Eintrag, type Sparte } from '../domain/types';
+import { BASIS_INFO, hatArten, nettoAus, provisionFuer, SACH_ARTEN, steuerFuer } from '../domain/provision';
+import { ARTEN, STATUS, type Eintrag, type Sparte } from '../domain/types';
 
 const leer = (sparteId: string): Entwurf => ({ datum: heute(), sparteId, betrag: '', status: 'policiert', altbestand: false, gesellschaft: '', kunde: null, notiz: '' });
 
 function ausEintrag(e: Eintrag): Entwurf {
-  const { datum, sparteId, status, altbestand, gesellschaft, notiz } = e;
-  return { datum, sparteId, status, altbestand, gesellschaft, notiz, kunde: kundeText(e.kunde), betrag: betragText(e.brutto) };
+  const { datum, sparteId, art, status, altbestand, gesellschaft, notiz } = e;
+  return { datum, sparteId, art, status, altbestand, gesellschaft, notiz, kunde: kundeText(e.kunde), betrag: betragText(e.brutto) };
 }
 
 /** Neuer Eintrag: jede Eingabe landet sofort im Entwurf. Vorhandener Eintrag: gültige Änderungen werden sofort gespeichert. */
@@ -28,9 +28,14 @@ export function EintragForm({ eintrag, entwurf, sparten, eintraege, onClose }: {
     return () => { document.body.style.overflow = alt; };
   }, []);
 
-  const sparte = sparten.find((s) => s.id === f.sparteId)!;
-  // Der damalige Satz bleibt, solange die Sparte gleich bleibt.
-  const { satz, basis, steuer } = eintrag && eintrag.sparteId === f.sparteId ? eintrag : sparte;
+  /** Der damalige Satz bleibt, solange die Sparte gleich bleibt, die damalige Steuer nur bei gleicher Art. */
+  function konditionen(x: Entwurf) {
+    const s = sparten.find((y) => y.id === x.sparteId)!;
+    const alt = eintrag?.sparteId === x.sparteId ? eintrag : undefined;
+    const gleicheArt = alt && (alt.art ?? 'sonstiges') === (x.art ?? 'sonstiges');
+    return { satz: (alt ?? s).satz, basis: (alt ?? s).basis, steuer: gleicheArt ? alt.steuer : steuerFuer(s, x.art) };
+  }
+  const { satz, basis, steuer } = konditionen(f);
   const info = BASIS_INFO[basis];
   const brutto = parseBetrag(f.betrag);
   const cent = brutto === undefined ? undefined : nettoAus(brutto, steuer);
@@ -46,8 +51,8 @@ export function EintragForm({ eintrag, entwurf, sparten, eintraege, onClose }: {
     const eingabe = parseBetrag(x.betrag);
     if (!eingabe || !/^\d{4}-\d{2}-\d{2}$/.test(x.datum)) return undefined;
     if (x.kunde !== null && !vertraegeVon(x)) return undefined;
-    const s = eintrag && eintrag.sparteId === x.sparteId ? eintrag : sparten.find((y) => y.id === x.sparteId)!;
-    const e = { ...x, kunde: x.kunde === null ? undefined : parseKunde(x.kunde), brutto: eingabe, steuer: s.steuer, betrag: nettoAus(eingabe, s.steuer), satz: s.satz, basis: s.basis, provision: 0 };
+    const k = konditionen(x);
+    const e = { ...x, ...k, art: hatArten(x.sparteId) ? (x.art ?? 'sonstiges') : undefined, kunde: x.kunde === null ? undefined : parseKunde(x.kunde), brutto: eingabe, betrag: nettoAus(eingabe, k.steuer), provision: 0 };
     return { ...e, provision: provisionFuer(e) };
   }
 
@@ -99,8 +104,14 @@ export function EintragForm({ eintrag, entwurf, sparten, eintraege, onClose }: {
         )}
 
         <div className="chips">
-          {sparten.map((s) => <button key={s.id} type="button" className={s.id === f.sparteId ? 'on' : ''} aria-pressed={s.id === f.sparteId} onClick={() => aendern({ sparteId: s.id })}>{s.name}</button>)}
+          {sparten.map((s) => <button key={s.id} type="button" className={s.id === f.sparteId ? 'on' : ''} aria-pressed={s.id === f.sparteId} onClick={() => aendern({ sparteId: s.id, art: undefined })}>{s.name}</button>)}
         </div>
+
+        {hatArten(f.sparteId) && (
+          <div className="arten" role="group" aria-label="Art des Sachvertrags">
+            {ARTEN.map((a) => <button key={a} type="button" className={a === (f.art ?? 'sonstiges') ? 'on' : ''} aria-pressed={a === (f.art ?? 'sonstiges')} onClick={() => aendern({ art: a })}>{SACH_ARTEN[a].name}</button>)}
+          </div>
+        )}
 
         <label className="feld gross"><span>{info.betrag}</span>
           <div><input inputMode="decimal" autoComplete="off" placeholder="0,00" value={f.betrag} onChange={(e) => aendern({ betrag: e.target.value })} /><b>€</b></div>

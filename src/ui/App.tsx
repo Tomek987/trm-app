@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { db, getMeta, type Entwurf } from '../data/db';
 import { datumText, euro, heute, kundeText, parseKunde, verschiebe, zeitraumText } from '../domain/format';
-import { bestand, nachSparte, neugeschaeft, summiere, type Summe } from '../domain/provision';
+import { bestand, nachSparte, neugeschaeft, SACH_ARTEN, summiere, type Summe } from '../domain/provision';
 import type { Eintrag, Sparte } from '../domain/types';
 import { EintragForm } from './EintragForm';
 import { Settings } from './Settings';
@@ -93,7 +93,7 @@ function Liste({ eintraege, sparten, onOpen }: { eintraege: Eintrag[]; sparten: 
           <h3>{zeitraumText(m)}</h3>
           {liste.filter((e) => e.datum.startsWith(m)).map((e) => (
             <button key={e.id} type="button" className={`eintrag${e.status === 'storniert' ? ' storno' : ''}`} onClick={() => onOpen(e)}>
-              <span><b>{kundeText(e.kunde)} · {sparten.find((s) => s.id === e.sparteId)?.name}</b><small>{[datumText(e.datum), e.gesellschaft].filter(Boolean).join(' · ')}</small></span>
+              <span><b>{kundeText(e.kunde)} · {sparten.find((s) => s.id === e.sparteId)?.name}</b><small>{[datumText(e.datum), e.art && e.art !== 'sonstiges' && SACH_ARTEN[e.art].name, e.gesellschaft].filter(Boolean).join(' · ')}</small></span>
               <span className="rechts"><b>{e.altbestand ? 'Altvertrag' : euro(e.provision)}</b><small>{euro(e.brutto)} · {e.status}</small></span>
             </button>
           ))}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseBetrag, parseSatz, verschiebe, zeitraumText } from './format';
-import { berechneProvision, bestand, MUSTER_SPARTEN, nachSparte, nettoAus, neugeschaeft, provisionFuer, summiere } from './provision';
+import { berechneProvision, bestand, MUSTER_SPARTEN, nachSparte, nettoAus, neugeschaeft, provisionFuer, steuerFuer, summiere } from './provision';
 import type { Eintrag } from './types';
 
 const e = (sparteId: string, betrag: number, x: Partial<Eintrag> = {}): Eintrag => {
@@ -20,6 +20,12 @@ describe('Provision mit Muster-Sätzen', () => {
     expect(nettoAus(40000, 19)).toBe(33613);
     expect(nettoAus(50000, 0)).toBe(50000);
     expect(berechneProvision(nettoAus(47600, 19), 25, 'netto')).toBe(10000);
+  });
+  it('nimmt bei Sach die Steuer der Art, sonst die der Sparte', () => {
+    const [sach, kfz] = MUSTER_SPARTEN;
+    expect([steuerFuer(sach), steuerFuer(sach, 'hausrat'), steuerFuer(sach, 'wohngebaeude'), steuerFuer(sach, 'feuer')]).toEqual([19, 16.15, 16.34, 13.2]);
+    expect(steuerFuer(kfz, 'hausrat')).toBe(19);
+    expect(berechneProvision(nettoAus(50000, 16.34), 25, 'netto')).toBe(10744);
   });
   it('rundet kaufmännisch auf Cent', () => {
     expect(berechneProvision(150, 7, 'netto')).toBe(11);
