@@ -1,0 +1,121 @@
+import { useEffect, useRef, useState } from 'react';
+import { allesLoeschen, db, exportBackup, getMeta, importBackup, neuBerechnen, pruefeBackup, setMeta } from '../data/db';
+import { datumText, heute, parseSatz, zahl } from '../domain/format';
+import { BASIS_INFO } from '../domain/provision';
+import type { Basis, Eintrag, Sparte } from '../domain/types';
+import { NeuerPin, PinAbfrage } from './Lock';
+
+function SparteZeile({ s, eintraege }: { s: Sparte; eintraege: Eintrag[] }) {
+  const [text, setText] = useState(zahl(s.satz).replace(/\./g, ''));
+  const [name, setName] = useState(s.name);
+  const eigene = eintraege.filter((e) => e.sparteId === s.id);
+  const alte = eigene.filter((e) => e.satz !== s.satz).length;
+  return (
+    <div className="satz">
+      <div className="satz-reihe">
+        <input aria-label="Name der Sparte" value={name} onChange={(e) => { setName(e.target.value); if (e.target.value.trim()) void db.sparten.update(s.id, { name: e.target.value.trim() }); }} />
+        <input aria-label={`Satz ${s.name}`} className="zahl" inputMode="decimal" value={text} onChange={(e) => {
+          setText(e.target.value);
+          const n = parseSatz(e.target.value);
+          if (n !== undefined) void db.sparten.update(s.id, { satz: n });
+        }} />
+      </div>
+      <div className="satz-info">
+        <small>{BASIS_INFO[s.basis].kurz}</small>
+        {eigene.length === 0 && <button type="button" className="link rot klein" onClick={() => { if (confirm(`Sparte „${s.name}“ löschen?`)) void db.sparten.delete(s.id); }}>Löschen</button>}
+      </div>
+      {(parseSatz(text) === undefined || !name.trim()) && <p className="fehler">Noch nicht gespeichert: Name oder Satz ist ungültig.</p>}
+      {alte > 0 && <button type="button" className="link klein" onClick={() => { if (confirm(`${alte} Einträge in „${s.name}“ mit dem aktuellen Satz neu berechnen?`)) void neuBerechnen(s.id); }}>{alte} mit anderem Satz: neu berechnen</button>}
+    </div>
+  );
+}
+
+export function Settings({ sparten, eintraege }: { sparten: Sparte[]; eintraege: Eintrag[] }) {
+  const [msg, setMsg] = useState('');
+  const [letztes, setLetztes] = useState<string>();
+  const [pin, setPin] = useState<'aus' | 'alt' | 'neu'>('aus');
+  const [neuName, setNeuName] = useState('');
+  const [neuBasis, setNeuBasis] = useState<Basis>('netto');
+  const datei = useRef<HTMLInputElement>(null);
+  useEffect(() => { void getMeta<string>('letztesBackup').then(setLetztes); }, []);
+
+  async function sichern() {
+    const name = `trm-backup-${heute()}.json`;
+    const file = new File([JSON.stringify(await exportBackup(), null, 1)], name, { type: 'application/json' });
+    let geteilt = false;
+    try {
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); geteilt = true; }
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return;
+    }
+    if (!geteilt) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file);
+      a.download = name;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    }
+    await setMeta('letztesBackup', heute());
+    setLetztes(heute());
+    setMsg('Backup erstellt. Bewahre die Datei sicher auf, sie ist nicht mit deinem Code geschützt.');
+  }
+
+  async function laden(f: File) {
+    try {
+      const b = pruefeBackup(JSON.parse(await f.text()));
+      if (!confirm(`Backup vom ${datumText(b.exportedAt.slice(0, 10))} mit ${b.eintraege.length} Einträgen laden? Alle jetzigen Einträge werden ersetzt.`)) return;
+      await importBackup(b);
+      setMsg('Backup geladen.');
+    } catch (e) {
+      setMsg(e instanceof SyntaxError ? 'Das ist keine TRM-Sicherung.' : (e as Error).message);
+    }
+  }
+
+  return (
+    <div className="seite">
+      <h1>Einstellungen</h1>
+      <section className="karte">
+        <h3>Provisionssätze</h3>
+        <p className="mini">Muster-Sätze zum Anpassen. Änderungen werden sofort gespeichert und gelten für neue Einträge.</p>
+        {sparten.map((s) => <SparteZeile key={s.id} s={s} eintraege={eintraege} />)}
+        <form className="neu" onSubmit={async (e) => {
+          e.preventDefault();
+          if (!neuName.trim()) return;
+          await db.sparten.add({ id: crypto.randomUUID(), name: neuName.trim(), basis: neuBasis, satz: 0, sort: Math.max(0, ...sparten.map((s) => s.sort)) + 1 });
+          setNeuName('');
+        }}>
+          <input aria-label="Neue Sparte" placeholder="Neue Sparte" value={neuName} onChange={(e) => setNeuName(e.target.value)} />
+          <select aria-label="Berechnung" value={neuBasis} onChange={(e) => setNeuBasis(e.target.value as Basis)}>{(Object.keys(BASIS_INFO) as Basis[]).map((b) => <option key={b} value={b}>{BASIS_INFO[b].kurz}</option>)}</select>
+          <button type="submit" className="rahmen">Hinzufügen</button>
+        </form>
+      </section>
+
+      <section className="karte">
+        <h3>Backup</h3>
+        <p className="mini">Deine Daten liegen nur auf diesem Gerät. Letztes Backup: {letztes ? datumText(letztes) : 'noch keins'}.</p>
+        <button type="button" className="gold" onClick={() => void sichern()}>Backup erstellen</button>
+        <button type="button" className="rahmen" onClick={() => datei.current?.click()}>Backup laden</button>
+        <input ref={datei} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void laden(f); }} />
+        {msg && <p className="hinweis" role="status">{msg}</p>}
+      </section>
+
+      <section className="karte">
+        <h3>Zugangscode</h3>
+        <p className="mini">Wird bei jedem Start verlangt und wenn die App länger als eine Minute im Hintergrund war.</p>
+        <button type="button" className="rahmen" onClick={() => setPin('alt')}>Code ändern</button>
+      </section>
+
+      <button type="button" className="link rot" onClick={async () => {
+        if (confirm('Wirklich alle Daten löschen?') && confirm('Ganz sicher? Das lässt sich nicht rückgängig machen.')) { await allesLoeschen(); location.reload(); }
+      }}>Alle Daten löschen</button>
+      <p className="mini mitte">TRM · Version {__APP_VERSION__}</p>
+
+      {pin !== 'aus' && (
+        <div className="lock ueber">
+          {pin === 'alt' ? <PinAbfrage key="alt" titel="Bisherigen Code eingeben" onOk={() => setPin('neu')} /> : <NeuerPin key="neu" onDone={() => { setPin('aus'); }} />}
+          <button type="button" className="link" onClick={() => setPin('aus')}>Abbrechen</button>
+        </div>
+      )}
+    </div>
+  );
+}
