@@ -12,6 +12,8 @@ export interface Entwurf {
   sparteId: string;
   art?: Art;
   betrag: string;
+  /** Frei eingetragene Provision; fehlt, wenn automatisch gerechnet wird */
+  manuell?: string;
   status: Status;
   altbestand: boolean;
   gesellschaft: string;
@@ -119,7 +121,7 @@ export async function neuBerechnen(sparteId: string): Promise<number> {
       e.basis = sp.basis;
       e.steuer = steuerFuer(sp, e.art);
       e.betrag = nettoAus(e.brutto, e.steuer);
-      e.provision = provisionFuer(e);
+      if (!e.manuell) e.provision = provisionFuer(e);
     });
   });
 }
@@ -169,7 +171,7 @@ export function pruefeBackup(x: unknown): Backup {
     b.sparten.every((s) => typeof s.id === 'string' && typeof s.name === 'string' && basis.includes(s.basis) && num(s.satz) && num(s.steuer) && num(s.sort)) &&
     b.eintraege.every((e) =>
       num(e.id) && Number.isInteger(e.kunde) && e.kunde > 0 && /^\d{4}-\d{2}-\d{2}$/.test(e.datum) && ids.has(e.sparteId) && num(e.betrag) && num(e.brutto) && num(e.steuer) && num(e.satz) && num(e.provision) &&
-      basis.includes(e.basis) && STATUS.includes(e.status) && (e.art === undefined || ARTEN.includes(e.art)) && typeof e.altbestand === 'boolean' &&
+      basis.includes(e.basis) && STATUS.includes(e.status) && (e.art === undefined || ARTEN.includes(e.art)) && typeof e.altbestand === 'boolean' && (e.manuell === undefined || typeof e.manuell === 'boolean') &&
       [e.gesellschaft, e.notiz].every((t) => typeof t === 'string'));
   if (!ok) throw new Error('Die Sicherung ist beschädigt. Es wurde nichts geändert.');
   return b;

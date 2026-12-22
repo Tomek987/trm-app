@@ -70,6 +70,14 @@ describe('Datenbank', () => {
     expect(await getMeta('sondersaetze')).toEqual([]);
   });
 
+  it('lässt eine frei eingetragene Provision beim Neuberechnen stehen', async () => {
+    await eintragAnlegen({ ...kfz, provision: 12345, manuell: true });
+    await db.sparten.update('kfz', { satz: 10 });
+    await neuBerechnen('kfz');
+    const b = pruefeBackup(JSON.parse(JSON.stringify(await exportBackup())));
+    expect(b.eintraege[0]).toMatchObject({ satz: 10, provision: 12345, manuell: true });
+  });
+
   it('Backup hin und zurück, ohne Code', async () => {
     await setzePin('1234');
     await eintragAnlegen(kfz);

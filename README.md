@@ -9,6 +9,7 @@ Umsatz, Provision und Bestand als Offline-Web-App. Alle Daten bleiben auf dem Ge
 - Eingabe brutto, Versicherungsteuer je Sparte wird herausgerechnet
 - Bei Sach: Art wählen (Hausrat, Wohngebäude, Feuer) für die passende Steuer
 - Sondersätze je Gesellschaft und Sparte, Vorschlagsliste mit Versicherern
+- Provision bei einzelnen Verträgen frei eintragbar
 - Übersicht pro Monat und Jahr, Bestand gesamt und je Sparte
 - Sätze in der App änderbar, alte Einträge behalten ihren Satz
 - Provisionsziele für Monat und Jahr, Vergleich zum Vorzeitraum

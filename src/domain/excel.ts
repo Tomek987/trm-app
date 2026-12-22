@@ -9,7 +9,7 @@ const ZAHL = 0, KOPFZEILE = 1, EURO = 2, DATUM = 3, TEXT = 4;
 
 const SPALTEN: [string, number][] = [
   ['Datum', 12], ['Kunde', 9], ['Sparte', 16], ['Art', 22], ['Gesellschaft', 22], ['Status', 12], ['Altvertrag', 11],
-  ['Beitrag / Summe', 17], ['Berechnet auf', 24], ['Steuer %', 10], ['Grundlage der Provision', 24], ['Satz', 8], ['Provision', 14], ['Notiz', 30],
+  ['Beitrag / Summe', 17], ['Berechnet auf', 24], ['Steuer %', 10], ['Grundlage der Provision', 24], ['Satz', 8], ['Provision', 14], ['Frei eingetragen', 16], ['Notiz', 30],
 ];
 
 const xml = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -33,7 +33,7 @@ function zeile(e: Eintrag, sparten: Sparte[]): Zelle[] {
   return [
     n(excelDatum(e.datum), DATUM), t(kundeText(e.kunde)), t(sparten.find((s) => s.id === e.sparteId)?.name ?? ''), t(e.art ? SACH_ARTEN[e.art].name : ''),
     t(e.gesellschaft), t(e.status), t(e.altbestand ? 'ja' : 'nein'), n(e.brutto / 100, EURO), t(BASIS_INFO[e.basis].kurz), n(e.steuer, ZAHL),
-    n(e.betrag / 100, EURO), n(e.satz, ZAHL), n(e.provision / 100, EURO), t(e.notiz),
+    n(e.betrag / 100, EURO), n(e.satz, ZAHL), n(e.provision / 100, EURO), t(e.manuell ? 'ja' : 'nein'), t(e.notiz),
   ];
 }
 

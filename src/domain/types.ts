@@ -37,6 +37,8 @@ export interface Eintrag {
   basis: Basis;
   /** Provision in Cent */
   provision: number;
+  /** Provision wurde frei eingetragen und wird nie automatisch überschrieben. */
+  manuell?: boolean;
   status: Status;
   /** Vertrag war schon da: zählt zum Bestand, aber nicht zu Umsatz und Provision. */
   altbestand: boolean;

@@ -11,7 +11,7 @@ const leer = (sparteId: string): Entwurf => ({ datum: heute(), sparteId, betrag:
 
 function ausEintrag(e: Eintrag): Entwurf {
   const { datum, sparteId, art, status, altbestand, gesellschaft, notiz } = e;
-  return { datum, sparteId, art, status, altbestand, gesellschaft, notiz, kunde: kundeText(e.kunde), betrag: betragText(e.brutto) };
+  return { datum, sparteId, art, status, altbestand, gesellschaft, notiz, kunde: kundeText(e.kunde), betrag: betragText(e.brutto), manuell: e.manuell ? betragText(e.provision) : undefined };
 }
 
 /** Neuer Eintrag: jede Eingabe landet sofort im Entwurf. Vorhandener Eintrag: gültige Änderungen werden sofort gespeichert. */
@@ -47,7 +47,9 @@ export function EintragForm({ eintrag, entwurf, sparten, eintraege, sonder, onCl
   const istSonder = sondersatzFuer(sonder, f.sparteId, f.gesellschaft) === satz;
   const brutto = parseBetrag(f.betrag);
   const cent = brutto === undefined ? undefined : nettoAus(brutto, steuer);
-  const provision = cent === undefined ? undefined : provisionFuer({ betrag: cent, satz, basis, altbestand: f.altbestand });
+  const automatisch = cent === undefined ? undefined : provisionFuer({ betrag: cent, satz, basis, altbestand: f.altbestand });
+  const frei = f.manuell !== undefined && !f.altbestand;
+  const provision = frei ? parseBetrag(f.manuell!) : automatisch;
 
   const vertraegeVon = (x: Entwurf) => {
     const nr = parseKunde(x.kunde ?? '');
@@ -59,9 +61,12 @@ export function EintragForm({ eintrag, entwurf, sparten, eintraege, sonder, onCl
     const eingabe = parseBetrag(x.betrag);
     if (!eingabe || !/^\d{4}-\d{2}-\d{2}$/.test(x.datum)) return undefined;
     if (x.kunde !== null && !vertraegeVon(x)) return undefined;
+    const manuell = x.manuell !== undefined && !x.altbestand;
+    const eigene = manuell ? parseBetrag(x.manuell!) : 0;
+    if (eigene === undefined) return undefined;
     const k = konditionen(x);
-    const e = { ...x, ...k, art: hatArten(x.sparteId) ? (x.art ?? 'sonstiges') : undefined, kunde: x.kunde === null ? undefined : parseKunde(x.kunde), brutto: eingabe, betrag: nettoAus(eingabe, k.steuer), provision: 0 };
-    return { ...e, provision: provisionFuer(e) };
+    const e = { ...x, ...k, art: hatArten(x.sparteId) ? (x.art ?? 'sonstiges') : undefined, kunde: x.kunde === null ? undefined : parseKunde(x.kunde), brutto: eingabe, betrag: nettoAus(eingabe, k.steuer), manuell: manuell || undefined, provision: 0 };
+    return { ...e, provision: manuell ? eigene : provisionFuer(e) };
   }
 
   function aendern(patch: Partial<Entwurf>) {
@@ -77,6 +82,7 @@ export function EintragForm({ eintrag, entwurf, sparten, eintraege, sonder, onCl
   async function eintragen() {
     const e = bauen(f);
     if (f.kunde !== null && !anzahl) { setFehler('Diese Kundennummer gibt es noch nicht.'); return; }
+    if (frei && provision === undefined) { setFehler('Bitte eine gültige Provision eingeben oder automatisch berechnen lassen.'); return; }
     if (!e) { setFehler('Bitte Datum und einen gültigen Betrag eingeben, z. B. 1.250,50.'); return; }
     if (fertig.current) return;
     fertig.current = true;
@@ -128,9 +134,19 @@ export function EintragForm({ eintrag, entwurf, sparten, eintraege, sonder, onCl
         </label>
         {basis === 'netto' && <p className="netto">Netto <b>{cent === undefined ? '–' : euro(cent)}</b> <small>ohne {zahl(steuer)} % Versicherungsteuer</small></p>}
         <div className="ergebnis">
-          <span>Provision<small>{f.altbestand ? 'Altvertrag, keine neue Provision' : `${zahl(satz)} ${info.kurz}${istSonder ? ' · Sondersatz' : ''}`}</small></span>
+          <span>Provision<small>{f.altbestand ? 'Altvertrag, keine neue Provision' : frei ? 'Frei eingetragen' : `${zahl(satz)} ${info.kurz}${istSonder ? ' · Sondersatz' : ''}`}</small></span>
           <strong>{provision === undefined ? '–' : euro(provision)}</strong>
         </div>
+        {frei && (
+          <label className="feld"><span>Provision frei eintragen{automatisch !== undefined && ` · automatisch wären ${euro(automatisch)}`}</span>
+            <div><input inputMode="decimal" autoComplete="off" placeholder="0,00" value={f.manuell} onChange={(e) => aendern({ manuell: e.target.value })} /><b className="euro">€</b></div>
+          </label>
+        )}
+        {!f.altbestand && (
+          <button type="button" className="link umschalt" onClick={() => aendern({ manuell: frei ? undefined : automatisch === undefined ? '' : betragText(automatisch) })}>
+            {frei ? 'Wieder automatisch berechnen' : 'Provision selbst eintragen'}
+          </button>
+        )}
 
         <div className="zwei">
           <label className="feld"><span>Datum</span><div><input type="date" value={f.datum} onChange={(e) => aendern({ datum: e.target.value })} /></div></label>
@@ -142,7 +158,7 @@ export function EintragForm({ eintrag, entwurf, sparten, eintraege, sonder, onCl
         <label className="feld"><span>Notiz</span><div><input value={f.notiz} onChange={(e) => aendern({ notiz: e.target.value })} /></div></label>
 
         {fehler && <p className="fehler" role="alert">{fehler}</p>}
-        {unvollstaendig && <p className="fehler" role="alert">Noch nicht gespeichert: Betrag, Datum oder Kundennummer ist ungültig.</p>}
+        {unvollstaendig && <p className="fehler" role="alert">Noch nicht gespeichert: Betrag, Provision, Datum oder Kundennummer ist ungültig.</p>}
         {eintrag ? (
           <>
             <button type="button" className="gold" onClick={onClose}>Fertig</button>
