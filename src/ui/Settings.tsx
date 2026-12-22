@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { allesLoeschen, db, exportBackup, getMeta, importBackup, neuBerechnen, pruefeBackup, setMeta } from '../data/db';
 import { datumText, heute, parseSatz, zahl } from '../domain/format';
-import { BASIS_INFO } from '../domain/provision';
+import { BASIS_INFO, STEUER_STANDARD } from '../domain/provision';
 import type { Basis, Eintrag, Sparte } from '../domain/types';
 import { NeuerPin, PinAbfrage } from './Lock';
 
 function SparteZeile({ s, eintraege }: { s: Sparte; eintraege: Eintrag[] }) {
   const [text, setText] = useState(zahl(s.satz).replace(/\./g, ''));
+  const [steuer, setSteuer] = useState(zahl(s.steuer));
   const [name, setName] = useState(s.name);
   const eigene = eintraege.filter((e) => e.sparteId === s.id);
-  const alte = eigene.filter((e) => e.satz !== s.satz).length;
+  const alte = eigene.filter((e) => e.satz !== s.satz || e.steuer !== s.steuer).length;
   return (
     <div className="satz">
       <div className="satz-reihe">
@@ -24,8 +25,17 @@ function SparteZeile({ s, eintraege }: { s: Sparte; eintraege: Eintrag[] }) {
         <small>{BASIS_INFO[s.basis].kurz}</small>
         {eigene.length === 0 && <button type="button" className="link rot klein" onClick={() => { if (confirm(`Sparte „${s.name}“ löschen?`)) void db.sparten.delete(s.id); }}>Löschen</button>}
       </div>
-      {(parseSatz(text) === undefined || !name.trim()) && <p className="fehler">Noch nicht gespeichert: Name oder Satz ist ungültig.</p>}
-      {alte > 0 && <button type="button" className="link klein" onClick={() => { if (confirm(`${alte} Einträge in „${s.name}“ mit dem aktuellen Satz neu berechnen?`)) void neuBerechnen(s.id); }}>{alte} mit anderem Satz: neu berechnen</button>}
+      {s.basis === 'netto' && (
+        <label className="satz-reihe steuer"><small>Versicherungsteuer in %</small>
+          <input className="zahl" aria-label={`Versicherungsteuer ${s.name}`} inputMode="decimal" value={steuer} onChange={(e) => {
+            setSteuer(e.target.value);
+            const n = parseSatz(e.target.value);
+            if (n !== undefined && n <= 100) void db.sparten.update(s.id, { steuer: n });
+          }} />
+        </label>
+      )}
+      {(parseSatz(text) === undefined || (parseSatz(steuer) ?? 101) > 100 || !name.trim()) && <p className="fehler">Noch nicht gespeichert: Name, Satz oder Steuer ist ungültig.</p>}
+      {alte > 0 && <button type="button" className="link klein" onClick={() => { if (confirm(`${alte} Einträge in „${s.name}“ mit aktuellem Satz und aktueller Steuer neu berechnen? Der eingetragene Beitrag gilt dabei als Brutto.`)) void neuBerechnen(s.id); }}>{alte} mit anderem Satz oder anderer Steuer: neu berechnen</button>}
     </div>
   );
 }
@@ -81,7 +91,7 @@ export function Settings({ sparten, eintraege }: { sparten: Sparte[]; eintraege:
         <form className="neu" onSubmit={async (e) => {
           e.preventDefault();
           if (!neuName.trim()) return;
-          await db.sparten.add({ id: crypto.randomUUID(), name: neuName.trim(), basis: neuBasis, satz: 0, sort: Math.max(0, ...sparten.map((s) => s.sort)) + 1 });
+          await db.sparten.add({ id: crypto.randomUUID(), name: neuName.trim(), basis: neuBasis, satz: 0, steuer: neuBasis === 'netto' ? STEUER_STANDARD : 0, sort: Math.max(0, ...sparten.map((s) => s.sort)) + 1 });
           setNeuName('');
         }}>
           <input aria-label="Neue Sparte" placeholder="Neue Sparte" value={neuName} onChange={(e) => setNeuName(e.target.value)} />

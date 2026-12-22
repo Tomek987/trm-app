@@ -15,7 +15,7 @@ const TABS: [Tab, string, string][] = [
   ['mehr', 'Mehr', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6'],
 ];
 
-const beitragZeile = (s: Summe) => [s.beitrag > 0 && `${euro(s.beitrag)} Beitrag`, s.bewertungssumme > 0 && `${euro(s.bewertungssumme)} BWS`].filter(Boolean).join(' · ');
+const beitragZeile = (s: Summe) => [s.beitrag > 0 && `${euro(s.beitrag)} netto`, s.bewertungssumme > 0 && `${euro(s.bewertungssumme)} BWS`].filter(Boolean).join(' · ');
 const vertraege = (n: number) => `${n} ${n === 1 ? 'Vertrag' : 'Verträge'}`;
 
 function Installieren() {
@@ -66,7 +66,8 @@ function Uebersicht({ eintraege, sparten, zeitraum, setZeitraum }: { eintraege: 
         <Installieren />
         <section className="karte">
           <h3>Umsatz</h3>
-          <div className="zeile"><span>Jahresbeiträge</span><b>{euro(s.beitrag)}</b></div>
+          <div className="zeile"><span>Jahresbeiträge brutto</span><b>{euro(s.brutto)}</b></div>
+          <div className="zeile"><span>Jahresbeiträge netto</span><b>{euro(s.beitrag)}</b></div>
           <div className="zeile"><span>Bewertungssumme</span><b>{euro(s.bewertungssumme)}</b></div>
           <div className="zeile"><span>Neue Verträge</span><b>{s.anzahl}</b></div>
         </section>
@@ -93,7 +94,7 @@ function Liste({ eintraege, sparten, onOpen }: { eintraege: Eintrag[]; sparten: 
           {liste.filter((e) => e.datum.startsWith(m)).map((e) => (
             <button key={e.id} type="button" className={`eintrag${e.status === 'storniert' ? ' storno' : ''}`} onClick={() => onOpen(e)}>
               <span><b>{kundeText(e.kunde)} · {sparten.find((s) => s.id === e.sparteId)?.name}</b><small>{[datumText(e.datum), e.gesellschaft].filter(Boolean).join(' · ')}</small></span>
-              <span className="rechts"><b>{e.altbestand ? 'Altvertrag' : euro(e.provision)}</b><small>{euro(e.betrag)} · {e.status}</small></span>
+              <span className="rechts"><b>{e.altbestand ? 'Altvertrag' : euro(e.provision)}</b><small>{euro(e.brutto)} · {e.status}</small></span>
             </button>
           ))}
         </section>
@@ -110,7 +111,8 @@ function Bestand({ eintraege, sparten }: { eintraege: Eintrag[]; sparten: Sparte
       <h1>Bestand</h1>
       <section className="karte dunkel">
         <p>Gesamt</p><strong className="summe">{vertraege(s.anzahl)}</strong>
-        <div className="zeile"><span>Jahresbeiträge</span><b>{euro(s.beitrag)}</b></div>
+        <div className="zeile"><span>Jahresbeiträge brutto</span><b>{euro(s.brutto)}</b></div>
+        <div className="zeile"><span>Jahresbeiträge netto</span><b>{euro(s.beitrag)}</b></div>
         <div className="zeile"><span>Bewertungssumme</span><b>{euro(s.bewertungssumme)}</b></div>
         <div className="zeile"><span>Provision daraus</span><b>{euro(s.provision)}</b></div>
       </section>

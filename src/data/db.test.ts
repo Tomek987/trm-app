@@ -4,7 +4,7 @@ import type { Eintrag } from '../domain/types';
 import { allesLoeschen, db, eintragAnlegen, exportBackup, getMeta, importBackup, neuBerechnen, pruefeBackup, setMeta } from './db';
 import { hatPin, pruefePin, setzePin, wartezeit } from './pin';
 
-const kfz: Eintrag = { datum: '2026-12-01', sparteId: 'kfz', betrag: 60000, satz: 7, basis: 'netto', provision: 4200, status: 'policiert', altbestand: false, gesellschaft: 'X', kunde: 1, notiz: '' };
+const kfz: Eintrag = { datum: '2026-12-01', sparteId: 'kfz', brutto: 60000, steuer: 0, betrag: 60000, satz: 7, basis: 'netto', provision: 4200, status: 'policiert', altbestand: false, gesellschaft: 'X', kunde: 1, notiz: '' };
 beforeEach(allesLoeschen);
 
 describe('Datenbank', () => {
@@ -22,7 +22,7 @@ describe('Datenbank', () => {
     await db.sparten.update('kfz', { satz: 10 });
     expect((await db.eintraege.toArray())[0].provision).toBe(4200);
     await neuBerechnen('kfz');
-    expect((await db.eintraege.toArray())[0]).toMatchObject({ satz: 10, provision: 6000 });
+    expect((await db.eintraege.toArray())[0]).toMatchObject({ satz: 10, steuer: 19, brutto: 60000, betrag: 50420, provision: 5042 });
   });
 
   it('vergibt Kundennummern ab 1 und nie doppelt', async () => {
@@ -44,6 +44,16 @@ describe('Datenbank', () => {
     await importBackup(pruefeBackup(JSON.parse(text)));
     expect((await db.eintraege.toArray())[0]).toMatchObject(kfz);
     expect(await hatPin()).toBe(true);
+  });
+
+  it('lädt Backups aus Version 0.2 ohne Steuer unverändert', async () => {
+    await eintragAnlegen(kfz);
+    const b = JSON.parse(JSON.stringify(await exportBackup()));
+    for (const x of [...b.sparten, ...b.eintraege]) { delete x.steuer; delete x.brutto; }
+    const neu = pruefeBackup(b);
+    expect(neu.eintraege[0]).toMatchObject({ brutto: 60000, betrag: 60000, steuer: 0, provision: 4200 });
+    expect(neu.sparten.find((s) => s.id === 'kfz')!.steuer).toBe(19);
+    expect(neu.sparten.find((s) => s.id === 'lv')!.steuer).toBe(0);
   });
 
   it('lehnt fremde und beschädigte Dateien ab', async () => {

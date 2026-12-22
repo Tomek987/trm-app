@@ -1,6 +1,6 @@
 {
   "name": "trm-app",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "TRM – Umsatz und Provision als Offline-Web-App",
   "scripts": {
     "dev": "vite",

@@ -97,6 +97,9 @@ nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-wi
 .gross input { height: 60px; font-size: 26px; font-weight: 800; }
 .gross b { padding-right: 14px; font-size: 22px; color: var(--muted); }
 .zwei { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.netto { margin: -4px 0 12px; }
+.satz-reihe.steuer { align-items: center; margin-top: 4px; }
+.satz-reihe.steuer .zahl { font-weight: 600; }
 .ergebnis { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--navy); color: #fff; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
 .ergebnis small { display: block; color: #c3cee0; }
 .ergebnis strong { color: var(--gold); font-size: 24px; font-weight: 800; }

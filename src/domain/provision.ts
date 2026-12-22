@@ -1,19 +1,22 @@
 import type { Basis, Eintrag, Sparte } from './types';
 
 export const BASIS_INFO: Record<Basis, { betrag: string; einheit: string; kurz: string }> = {
-  netto: { betrag: 'Jahresbeitrag netto', einheit: '%', kurz: '% vom Netto' },
+  netto: { betrag: 'Jahresbeitrag brutto', einheit: '%', kurz: '% vom Netto' },
   monatsbeitrag: { betrag: 'Monatsbeitrag', einheit: 'MB', kurz: 'Monatsbeiträge' },
   bewertungssumme: { betrag: 'Bewertungssumme', einheit: '‰', kurz: '‰ der Bewertungssumme' },
 };
 
+/** Regelsatz der Versicherungsteuer. Leben und Kranken sind steuerfrei. */
+export const STEUER_STANDARD = 19;
+
 /** Muster-Sätze, in der App änderbar. */
 export const MUSTER_SPARTEN: Sparte[] = [
-  { id: 'sach', name: 'Sach', basis: 'netto', satz: 25, sort: 1 },
-  { id: 'kfz', name: 'Kfz', basis: 'netto', satz: 7, sort: 2 },
-  { id: 'kranken', name: 'Kranken', basis: 'monatsbeitrag', satz: 6, sort: 3 },
-  { id: 'lv', name: 'Leben (LV)', basis: 'bewertungssumme', satz: 32, sort: 4 },
-  { id: 'unfall', name: 'Unfall', basis: 'netto', satz: 25, sort: 5 },
-  { id: 'rechtsschutz', name: 'Rechtsschutz', basis: 'netto', satz: 25, sort: 6 },
+  { id: 'sach', name: 'Sach', basis: 'netto', satz: 25, steuer: STEUER_STANDARD, sort: 1 },
+  { id: 'kfz', name: 'Kfz', basis: 'netto', satz: 7, steuer: STEUER_STANDARD, sort: 2 },
+  { id: 'kranken', name: 'Kranken', basis: 'monatsbeitrag', satz: 6, steuer: 0, sort: 3 },
+  { id: 'lv', name: 'Leben (LV)', basis: 'bewertungssumme', satz: 32, steuer: 0, sort: 4 },
+  { id: 'unfall', name: 'Unfall', basis: 'netto', satz: 25, steuer: STEUER_STANDARD, sort: 5 },
+  { id: 'rechtsschutz', name: 'Rechtsschutz', basis: 'netto', satz: 25, steuer: STEUER_STANDARD, sort: 6 },
 ];
 
 const TEILER: Record<Basis, number> = { netto: 100, monatsbeitrag: 1, bewertungssumme: 1000 };
@@ -23,6 +26,19 @@ export function berechneProvision(betrag: number, satz: number, basis: Basis): n
   return Math.round((betrag * Math.round(satz * 1000)) / (1000 * TEILER[basis]));
 }
 
+/** Zieht die Versicherungsteuer aus einem Bruttobetrag in Cent heraus. */
+export function nettoAus(brutto: number, steuer: number): number {
+  return Math.round((brutto * 100_000) / (100_000 + Math.round(steuer * 1000)));
+}
+
+/** Ergänzt Daten aus Version 0.2, die noch keine Steuer kannte. Beträge und Provision bleiben unverändert. */
+export function ergaenzeSparte(s: Sparte): Sparte {
+  return { ...s, steuer: s.steuer ?? (s.basis === 'netto' ? STEUER_STANDARD : 0) };
+}
+export function ergaenzeEintrag(e: Eintrag): Eintrag {
+  return { ...e, brutto: e.brutto ?? e.betrag, steuer: e.steuer ?? 0 };
+}
+
 /** Provision eines Eintrags mit den Regeln für Altbestand. */
 export function provisionFuer(e: Pick<Eintrag, 'betrag' | 'satz' | 'basis' | 'altbestand'>): number {
   return e.altbestand ? 0 : berechneProvision(e.betrag, e.satz, e.basis);
@@ -30,7 +46,9 @@ export function provisionFuer(e: Pick<Eintrag, 'betrag' | 'satz' | 'basis' | 'al
 
 export interface Summe {
   anzahl: number;
-  /** Jahresbeiträge in Cent (Monatsbeiträge × 12) */
+  /** Jahresbeiträge brutto in Cent (Monatsbeiträge × 12) */
+  brutto: number;
+  /** Jahresbeiträge netto in Cent (Monatsbeiträge × 12) */
   beitrag: number;
   /** Bewertungssummen in Cent, bewusst nicht mit Beiträgen vermischt */
   bewertungssumme: number;
@@ -39,11 +57,15 @@ export interface Summe {
 }
 
 export function summiere(eintraege: Eintrag[]): Summe {
-  const s: Summe = { anzahl: 0, beitrag: 0, bewertungssumme: 0, provision: 0, ausgezahlt: 0 };
+  const s: Summe = { anzahl: 0, brutto: 0, beitrag: 0, bewertungssumme: 0, provision: 0, ausgezahlt: 0 };
   for (const e of eintraege) {
     s.anzahl += 1;
     if (e.basis === 'bewertungssumme') s.bewertungssumme += e.betrag;
-    else s.beitrag += e.basis === 'monatsbeitrag' ? e.betrag * 12 : e.betrag;
+    else {
+      const mal = e.basis === 'monatsbeitrag' ? 12 : 1;
+      s.brutto += e.brutto * mal;
+      s.beitrag += e.betrag * mal;
+    }
     s.provision += e.provision;
     if (e.status === 'ausgezahlt') s.ausgezahlt += e.provision;
   }

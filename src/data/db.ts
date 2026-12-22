@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import { MUSTER_SPARTEN, provisionFuer } from '../domain/provision';
+import { ergaenzeEintrag, ergaenzeSparte, MUSTER_SPARTEN, nettoAus, provisionFuer } from '../domain/provision';
 import { STATUS, type Eintrag, type Sparte, type Status } from '../domain/types';
 
 export interface Meta { key: string; value: unknown }
@@ -26,6 +26,11 @@ class TrmDB extends Dexie {
   constructor() {
     super('trm-app');
     this.version(1).stores({ sparten: 'id, sort', eintraege: '++id, datum, sparteId', meta: 'key' });
+    // Version 2: Eingabe brutto, Versicherungsteuer je Sparte und Eintrag
+    this.version(2).stores({}).upgrade(async (tx) => {
+      await tx.table('sparten').toCollection().modify((s) => { Object.assign(s, ergaenzeSparte(s)); });
+      await tx.table('eintraege').toCollection().modify((e) => { Object.assign(e, ergaenzeEintrag(e)); });
+    });
     this.on('populate', (tx) => { void tx.table('sparten').bulkAdd(MUSTER_SPARTEN); });
   }
 }
@@ -67,7 +72,7 @@ export async function eintragAnlegen(e: Omit<Eintrag, 'kunde'> & { kunde?: numbe
   });
 }
 
-/** Rechnet alle Einträge einer Sparte mit dem aktuellen Satz neu. */
+/** Rechnet alle Einträge einer Sparte aus dem Bruttobetrag mit aktuellem Satz und aktueller Steuer neu. */
 export async function neuBerechnen(sparteId: string): Promise<number> {
   return db.transaction('rw', db.sparten, db.eintraege, async () => {
     const sp = await db.sparten.get(sparteId);
@@ -75,6 +80,8 @@ export async function neuBerechnen(sparteId: string): Promise<number> {
     return db.eintraege.where('sparteId').equals(sparteId).modify((e) => {
       e.satz = sp.satz;
       e.basis = sp.basis;
+      e.steuer = sp.steuer;
+      e.betrag = nettoAus(e.brutto, sp.steuer);
       e.provision = provisionFuer(e);
     });
   });
@@ -104,18 +111,19 @@ export async function exportBackup(): Promise<Backup> {
 }
 
 export function pruefeBackup(x: unknown): Backup {
-  const b = x as Backup | null;
-  if (b?.app !== 'trm-app' || b.version !== 1 || !Array.isArray(b.sparten) || !Array.isArray(b.eintraege)) {
+  const roh = x as Backup | null;
+  if (roh?.app !== 'trm-app' || roh.version !== 1 || !Array.isArray(roh.sparten) || !Array.isArray(roh.eintraege)) {
     throw new Error('Das ist keine TRM-Sicherung.');
   }
+  const b: Backup = { ...roh, sparten: roh.sparten.map(ergaenzeSparte), eintraege: roh.eintraege.map(ergaenzeEintrag) };
   const basis = ['netto', 'monatsbeitrag', 'bewertungssumme'];
   const num = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
   const ids = new Set(b.sparten.map((s) => s.id));
   const ok =
     Number.isInteger(b.letzteKundennummer) && b.letzteKundennummer >= 0 &&
-    b.sparten.every((s) => typeof s.id === 'string' && typeof s.name === 'string' && basis.includes(s.basis) && num(s.satz) && num(s.sort)) &&
+    b.sparten.every((s) => typeof s.id === 'string' && typeof s.name === 'string' && basis.includes(s.basis) && num(s.satz) && num(s.steuer) && num(s.sort)) &&
     b.eintraege.every((e) =>
-      num(e.id) && Number.isInteger(e.kunde) && e.kunde > 0 && /^\d{4}-\d{2}-\d{2}$/.test(e.datum) && ids.has(e.sparteId) && num(e.betrag) && num(e.satz) && num(e.provision) &&
+      num(e.id) && Number.isInteger(e.kunde) && e.kunde > 0 && /^\d{4}-\d{2}-\d{2}$/.test(e.datum) && ids.has(e.sparteId) && num(e.betrag) && num(e.brutto) && num(e.steuer) && num(e.satz) && num(e.provision) &&
       basis.includes(e.basis) && STATUS.includes(e.status) && typeof e.altbestand === 'boolean' &&
       [e.gesellschaft, e.notiz].every((t) => typeof t === 'string'));
   if (!ok) throw new Error('Die Sicherung ist beschädigt. Es wurde nichts geändert.');

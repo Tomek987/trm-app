@@ -2,14 +2,14 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { db, eintragAnlegen, naechsteKundennummer, setMeta, type Entwurf } from '../data/db';
 import { betragText, euro, heute, kundeText, parseBetrag, parseKunde, zahl } from '../domain/format';
-import { BASIS_INFO, provisionFuer } from '../domain/provision';
+import { BASIS_INFO, nettoAus, provisionFuer } from '../domain/provision';
 import { STATUS, type Eintrag, type Sparte } from '../domain/types';
 
 const leer = (sparteId: string): Entwurf => ({ datum: heute(), sparteId, betrag: '', status: 'policiert', altbestand: false, gesellschaft: '', kunde: null, notiz: '' });
 
 function ausEintrag(e: Eintrag): Entwurf {
   const { datum, sparteId, status, altbestand, gesellschaft, notiz } = e;
-  return { datum, sparteId, status, altbestand, gesellschaft, notiz, kunde: kundeText(e.kunde), betrag: betragText(e.betrag) };
+  return { datum, sparteId, status, altbestand, gesellschaft, notiz, kunde: kundeText(e.kunde), betrag: betragText(e.brutto) };
 }
 
 /** Neuer Eintrag: jede Eingabe landet sofort im Entwurf. Vorhandener Eintrag: gültige Änderungen werden sofort gespeichert. */
@@ -30,9 +30,10 @@ export function EintragForm({ eintrag, entwurf, sparten, eintraege, onClose }: {
 
   const sparte = sparten.find((s) => s.id === f.sparteId)!;
   // Der damalige Satz bleibt, solange die Sparte gleich bleibt.
-  const { satz, basis } = eintrag && eintrag.sparteId === f.sparteId ? eintrag : sparte;
+  const { satz, basis, steuer } = eintrag && eintrag.sparteId === f.sparteId ? eintrag : sparte;
   const info = BASIS_INFO[basis];
-  const cent = parseBetrag(f.betrag);
+  const brutto = parseBetrag(f.betrag);
+  const cent = brutto === undefined ? undefined : nettoAus(brutto, steuer);
   const provision = cent === undefined ? undefined : provisionFuer({ betrag: cent, satz, basis, altbestand: f.altbestand });
 
   const vertraegeVon = (x: Entwurf) => {
@@ -42,11 +43,11 @@ export function EintragForm({ eintrag, entwurf, sparten, eintraege, onClose }: {
   const anzahl = vertraegeVon(f);
 
   function bauen(x: Entwurf): (Omit<Eintrag, 'kunde'> & { kunde?: number }) | undefined {
-    const betrag = parseBetrag(x.betrag);
-    if (!betrag || !/^\d{4}-\d{2}-\d{2}$/.test(x.datum)) return undefined;
+    const eingabe = parseBetrag(x.betrag);
+    if (!eingabe || !/^\d{4}-\d{2}-\d{2}$/.test(x.datum)) return undefined;
     if (x.kunde !== null && !vertraegeVon(x)) return undefined;
     const s = eintrag && eintrag.sparteId === x.sparteId ? eintrag : sparten.find((y) => y.id === x.sparteId)!;
-    const e = { ...x, kunde: x.kunde === null ? undefined : parseKunde(x.kunde), betrag, satz: s.satz, basis: s.basis, provision: 0 };
+    const e = { ...x, kunde: x.kunde === null ? undefined : parseKunde(x.kunde), brutto: eingabe, steuer: s.steuer, betrag: nettoAus(eingabe, s.steuer), satz: s.satz, basis: s.basis, provision: 0 };
     return { ...e, provision: provisionFuer(e) };
   }
 
@@ -104,6 +105,7 @@ export function EintragForm({ eintrag, entwurf, sparten, eintraege, onClose }: {
         <label className="feld gross"><span>{info.betrag}</span>
           <div><input inputMode="decimal" autoComplete="off" placeholder="0,00" value={f.betrag} onChange={(e) => aendern({ betrag: e.target.value })} /><b>€</b></div>
         </label>
+        {basis === 'netto' && <p className="netto">Netto <b>{cent === undefined ? '–' : euro(cent)}</b> <small>ohne {zahl(steuer)} % Versicherungsteuer</small></p>}
         <div className="ergebnis">
           <span>Provision<small>{f.altbestand ? 'Altvertrag, keine neue Provision' : `${zahl(satz)} ${info.kurz}`}</small></span>
           <strong>{provision === undefined ? '–' : euro(provision)}</strong>

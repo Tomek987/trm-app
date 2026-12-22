@@ -6,6 +6,7 @@ Umsatz, Provision und Bestand als Offline-Web-App. Alle Daten bleiben auf dem Ge
 - Zugangscode mit 4 Ziffern (Sperrbildschirm, keine Verschlüsselung der Daten)
 - Einträge mit automatischer Provision, Entwurf wird bei jeder Eingabe gespeichert
 - Kundennummern statt Namen, fortlaufend ab 0001
+- Eingabe brutto, Versicherungsteuer je Sparte wird herausgerechnet
 - Übersicht pro Monat und Jahr, Bestand gesamt und je Sparte
 - Sätze in der App änderbar, alte Einträge behalten ihren Satz
 - Backup als JSON-Datei

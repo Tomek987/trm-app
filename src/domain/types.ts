@@ -10,6 +10,8 @@ export interface Sparte {
   basis: Basis;
   /** netto: Prozent · monatsbeitrag: Anzahl Monatsbeiträge · bewertungssumme: Promille */
   satz: number;
+  /** Versicherungsteuer in Prozent, nur bei Basis netto; sonst 0 */
+  steuer: number;
   sort: number;
 }
 
@@ -18,7 +20,11 @@ export interface Eintrag {
   /** JJJJ-MM-TT */
   datum: string;
   sparteId: string;
-  /** Betrag in Cent: Jahresbeitrag netto, Monatsbeitrag oder Bewertungssumme */
+  /** Eingegebener Betrag in Cent: Jahresbeitrag brutto, Monatsbeitrag oder Bewertungssumme */
+  brutto: number;
+  /** Versicherungsteuer in Prozent zum Zeitpunkt des Eintrags */
+  steuer: number;
+  /** Grundlage der Provision in Cent: brutto ohne Versicherungsteuer */
   betrag: number;
   /** Satz und Basis zum Zeitpunkt des Eintrags. Spätere Änderungen wirken nicht rückwirkend. */
   satz: number;
