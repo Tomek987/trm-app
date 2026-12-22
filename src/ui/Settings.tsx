@@ -1,9 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { allesLoeschen, db, exportBackup, getMeta, importBackup, neuBerechnen, pruefeBackup, setMeta } from '../data/db';
-import { datumText, heute, parseSatz, zahl } from '../domain/format';
+import { allesLoeschen, db, exportBackup, getMeta, importBackup, neuBerechnen, pruefeBackup, setMeta, setZiel } from '../data/db';
+import { betragText, datumText, euro, heute, parseBetrag, parseSatz, zahl } from '../domain/format';
 import { BASIS_INFO, hatArten, SACH_ARTEN, STEUER_STANDARD, steuerFuer } from '../domain/provision';
+import type { Ziele } from '../domain/ziele';
 import type { Basis, Eintrag, Sparte } from '../domain/types';
 import { NeuerPin, PinAbfrage } from './Lock';
+
+function ZielFeld({ art, name, wert, platzhalter }: { art: keyof Ziele; name: string; wert?: number; platzhalter: string }) {
+  const [text, setText] = useState(wert === undefined ? '' : betragText(wert));
+  const ungueltig = text.trim() !== '' && parseBetrag(text) === undefined;
+  return (
+    <>
+      <label className="feld"><span>{name}</span><div><input inputMode="decimal" autoComplete="off" placeholder={platzhalter} value={text} onChange={(e) => {
+        const t = e.target.value;
+        setText(t);
+        const cent = parseBetrag(t);
+        if (t.trim() === '' || cent !== undefined) void setZiel(art, cent);
+      }} /><b className="euro">€</b></div></label>
+      {ungueltig && <p className="fehler">Noch nicht gespeichert: Betrag ist ungültig.</p>}
+    </>
+  );
+}
 
 function SparteZeile({ s, eintraege }: { s: Sparte; eintraege: Eintrag[] }) {
   const [text, setText] = useState(zahl(s.satz).replace(/\./g, ''));
@@ -41,7 +58,8 @@ function SparteZeile({ s, eintraege }: { s: Sparte; eintraege: Eintrag[] }) {
   );
 }
 
-export function Settings({ sparten, eintraege }: { sparten: Sparte[]; eintraege: Eintrag[] }) {
+export function Settings({ sparten, eintraege, ziele }: { ziele: Ziele; sparten: Sparte[]; eintraege: Eintrag[] }) {
+  const [stand, setStand] = useState(0);
   const [msg, setMsg] = useState('');
   const [letztes, setLetztes] = useState<string>();
   const [pin, setPin] = useState<'aus' | 'alt' | 'neu'>('aus');
@@ -76,6 +94,7 @@ export function Settings({ sparten, eintraege }: { sparten: Sparte[]; eintraege:
       const b = pruefeBackup(JSON.parse(await f.text()));
       if (!confirm(`Backup vom ${datumText(b.exportedAt.slice(0, 10))} mit ${b.eintraege.length} Einträgen laden? Alle jetzigen Einträge werden ersetzt.`)) return;
       await importBackup(b);
+      if (b.ziele) window.setTimeout(() => setStand((n) => n + 1), 300);
       setMsg('Backup geladen.');
     } catch (e) {
       setMsg(e instanceof SyntaxError ? 'Das ist keine TRM-Sicherung.' : (e as Error).message);
@@ -85,6 +104,12 @@ export function Settings({ sparten, eintraege }: { sparten: Sparte[]; eintraege:
   return (
     <div className="seite">
       <h1>Einstellungen</h1>
+      <section className="karte" key={stand}>
+        <h3>Provisionsziele</h3>
+        <ZielFeld art="monat" name="Ziel pro Monat" wert={ziele.monat} platzhalter="z. B. 5.000" />
+        <ZielFeld art="jahr" name="Ziel pro Jahr" wert={ziele.jahr} platzhalter={ziele.monat ? betragText(ziele.monat * 12) : 'z. B. 60.000'} />
+        <p className="mini">{ziele.monat && !ziele.jahr ? `Ohne eigenes Jahresziel gilt 12 × Monatsziel: ${euro(ziele.monat * 12)}.` : 'Leer lassen, wenn du kein Ziel möchtest.'}</p>
+      </section>
       <section className="karte">
         <h3>Provisionssätze</h3>
         <p className="mini">Muster-Sätze zum Anpassen. Änderungen werden sofort gespeichert und gelten für neue Einträge.</p>

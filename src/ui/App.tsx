@@ -4,8 +4,10 @@ import { db, getMeta, type Entwurf } from '../data/db';
 import { datumText, euro, heute, kundeText, parseKunde, verschiebe, zeitraumText } from '../domain/format';
 import { bestand, nachSparte, neugeschaeft, SACH_ARTEN, summiere, type Summe } from '../domain/provision';
 import type { Eintrag, Sparte } from '../domain/types';
+import { monatsSummen, zielFuer, type Ziele } from '../domain/ziele';
 import { EintragForm } from './EintragForm';
 import { Settings } from './Settings';
+import { Verlauf } from './Verlauf';
 
 type Tab = 'uebersicht' | 'eintraege' | 'bestand' | 'mehr';
 const TABS: [Tab, string, string][] = [
@@ -39,10 +41,30 @@ function SpartenListe({ zeilen, mitProvision }: { zeilen: { sparte: Sparte; summ
   );
 }
 
-function Uebersicht({ eintraege, sparten, zeitraum, setZeitraum }: { eintraege: Eintrag[]; sparten: Sparte[]; zeitraum: string; setZeitraum: (z: string) => void }) {
+function Ziel({ provision, ziel, jahr, onFestlegen }: { provision: number; ziel?: number; jahr: boolean; onFestlegen: () => void }) {
+  if (!ziel) return <button type="button" className="ziel-neu" onClick={onFestlegen}>Ziel festlegen</button>;
+  const prozent = Math.floor((provision / ziel) * 100);
+  return (
+    <div className="ziel">
+      <div><span>{jahr ? 'Jahresziel' : 'Monatsziel'} {euro(ziel)}</span><b>{prozent} %</b></div>
+      <div className="ziel-balken" role="progressbar" aria-label="Zielerreichung" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, prozent)}><i style={{ width: `${Math.min(100, (provision / ziel) * 100)}%` }} /></div>
+      <small>{provision >= ziel ? `✓ Ziel erreicht${provision > ziel ? `, ${euro(provision - ziel)} darüber` : ''}` : `Noch ${euro(ziel - provision)}`}</small>
+    </div>
+  );
+}
+
+function Vergleich({ jetzt, vorher, zu }: { jetzt: number; vorher: number; zu: string }) {
+  if (!vorher) return null;
+  const d = jetzt - vorher;
+  return <p className="vergleich">{d === 0 ? `Genauso viel wie ${zu}` : `${d > 0 ? '▲' : '▼'} ${euro(Math.abs(d))} ${d > 0 ? 'mehr' : 'weniger'} als ${zu}`}</p>;
+}
+
+function Uebersicht({ eintraege, sparten, zeitraum, setZeitraum, ziele, onZiel }: { ziele: Ziele; onZiel: () => void; eintraege: Eintrag[]; sparten: Sparte[]; zeitraum: string; setZeitraum: (z: string) => void }) {
   const liste = neugeschaeft(eintraege, zeitraum);
   const s = summiere(liste);
   const jahr = zeitraum.length === 4;
+  const davor = verschiebe(zeitraum, -1);
+  const j = zeitraum.slice(0, 4);
   return (
     <>
       <header className="held">
@@ -59,11 +81,14 @@ function Uebersicht({ eintraege, sparten, zeitraum, setZeitraum }: { eintraege: 
           </div>
           <p>Provision</p>
           <strong className="summe">{euro(s.provision)}</strong>
+          <Vergleich jetzt={s.provision} vorher={summiere(neugeschaeft(eintraege, davor)).provision} zu={jahr ? davor : `im ${zeitraumText(davor)}`} />
+          <Ziel provision={s.provision} ziel={zielFuer(ziele, zeitraum)} jahr={jahr} onFestlegen={onZiel} />
           <div className="held-zwei"><span>Ausgezahlt<b>{euro(s.ausgezahlt)}</b></span><span>Noch offen<b>{euro(s.provision - s.ausgezahlt)}</b></span></div>
         </div>
       </header>
       <div className="seite">
         <Installieren />
+        <Verlauf key={zeitraum} monate={monatsSummen(eintraege, j)} jahr={j} start={jahr ? undefined : Number(zeitraum.slice(5)) - 1} ziel={ziele.monat} />
         <section className="karte">
           <h3>Umsatz</h3>
           <div className="zeile"><span>Jahresbeiträge brutto</span><b>{euro(s.brutto)}</b></div>
@@ -126,19 +151,20 @@ export function App() {
   const sparten = useLiveQuery(() => db.sparten.orderBy('sort').toArray(), []);
   const eintraege = useLiveQuery(() => db.eintraege.toArray(), []);
   const entwurf = useLiveQuery(() => getMeta<Entwurf>('entwurf').then((e) => e ?? null), []);
+  const ziele = useLiveQuery(() => getMeta<Ziele>('ziele').then((z) => z ?? {}), []);
   const [tab, setTab] = useState<Tab>('uebersicht');
   const [zeitraum, setZeitraum] = useState(heute().slice(0, 7));
   const [form, setForm] = useState<'neu' | Eintrag>();
   useEffect(() => { window.scrollTo(0, 0); }, [tab]);
 
-  if (!sparten || !eintraege || entwurf === undefined) return null;
+  if (!sparten || !eintraege || !ziele || entwurf === undefined) return null;
   return (
     <>
       <main>
-        {tab === 'uebersicht' && <Uebersicht {...{ eintraege, sparten, zeitraum, setZeitraum }} />}
+        {tab === 'uebersicht' && <Uebersicht {...{ eintraege, sparten, zeitraum, setZeitraum, ziele }} onZiel={() => setTab('mehr')} />}
         {tab === 'eintraege' && <Liste eintraege={eintraege} sparten={sparten} onOpen={setForm} />}
         {tab === 'bestand' && <Bestand eintraege={eintraege} sparten={sparten} />}
-        {tab === 'mehr' && <Settings sparten={sparten} eintraege={eintraege} />}
+        {tab === 'mehr' && <Settings sparten={sparten} eintraege={eintraege} ziele={ziele} />}
       </main>
       {tab !== 'mehr' && sparten.length > 0 && (
         <button type="button" className={`plus${entwurf ? ' weiter' : ''}`} aria-label={entwurf ? 'Entwurf fortsetzen' : 'Neuer Eintrag'} onClick={() => setForm('neu')}>{entwurf ? 'Entwurf fortsetzen' : '+'}</button>

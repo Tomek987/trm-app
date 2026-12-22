@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import type { Ziele } from '../domain/ziele';
 import { ergaenzeEintrag, ergaenzeSparte, MUSTER_SPARTEN, nettoAus, provisionFuer, steuerFuer } from '../domain/provision';
 import { ARTEN, STATUS, type Art, type Eintrag, type Sparte, type Status } from '../domain/types';
 
@@ -55,6 +56,16 @@ export async function setMeta(key: string, value: unknown): Promise<void> {
   await db.meta.put({ key, value });
 }
 
+/** Setzt oder entfernt ein einzelnes Ziel. */
+export async function setZiel(art: keyof Ziele, cent: number | undefined): Promise<void> {
+  await db.transaction('rw', db.meta, async () => {
+    const z: Ziele = { ...(await getMeta<Ziele>('ziele')) };
+    if (cent) z[art] = cent;
+    else delete z[art];
+    await setMeta('ziele', z);
+  });
+}
+
 /** Nächste freie Kundennummer. Nummern gelöschter Einträge werden nicht neu vergeben. */
 export async function naechsteKundennummer(): Promise<number> {
   let max = (await getMeta<number>('letzteKundennummer')) ?? 0;
@@ -96,6 +107,7 @@ export interface Backup {
   eintraege: Eintrag[];
   entwurf?: Entwurf;
   letzteKundennummer: number;
+  ziele?: Ziele;
 }
 
 /** Der Zugangscode ist absichtlich nicht im Backup. */
@@ -108,6 +120,7 @@ export async function exportBackup(): Promise<Backup> {
     eintraege: await db.eintraege.toArray(),
     entwurf: await getMeta<Entwurf>('entwurf'),
     letzteKundennummer: (await naechsteKundennummer()) - 1,
+    ziele: await getMeta<Ziele>('ziele'),
   }));
 }
 
@@ -120,7 +133,9 @@ export function pruefeBackup(x: unknown): Backup {
   const basis = ['netto', 'monatsbeitrag', 'bewertungssumme'];
   const num = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
   const ids = new Set(b.sparten.map((s) => s.id));
+  const ziele = b.ziele ?? {};
   const ok =
+    typeof ziele === 'object' && [ziele.monat, ziele.jahr].every((n) => n === undefined || num(n)) &&
     Number.isInteger(b.letzteKundennummer) && b.letzteKundennummer >= 0 &&
     b.sparten.every((s) => typeof s.id === 'string' && typeof s.name === 'string' && basis.includes(s.basis) && num(s.satz) && num(s.steuer) && num(s.sort)) &&
     b.eintraege.every((e) =>
@@ -137,6 +152,7 @@ export async function importBackup(b: Backup): Promise<void> {
     await db.sparten.bulkAdd(b.sparten);
     await db.eintraege.bulkAdd(b.eintraege);
     await setMeta('letzteKundennummer', b.letzteKundennummer);
+    if (b.ziele) await setMeta('ziele', b.ziele);
     if (b.entwurf) await setMeta('entwurf', b.entwurf);
   });
 }
